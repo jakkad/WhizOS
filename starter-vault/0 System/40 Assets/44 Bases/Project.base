@@ -1,0 +1,31 @@
+views:
+  - type: table
+    name: Table
+    filters:
+      and:
+        - 'file.ext == "md"'
+        - 'file.inFolder(this.file.folder + "/Notes")'
+    order:
+      - file.name
+      - updated
+    sort:
+      - property: file.mtime
+        direction: DESC
+    columnSize:
+      file.name: 400
+      note.id: 93
+  - type: table
+    name: Linked notes
+    filters:
+      and:
+        - '!file.folder.contains("template")'
+        - project.contains(link(this.file.name))
+    order:
+      - file.name
+      - updated
+    sort:
+      - property: file.mtime
+        direction: DESC
+    columnSize:
+      file.name: 400
+      note.id: 93

@@ -1,0 +1,9 @@
+{
+  "id": "whizos-dashboard",
+  "name": "WhizOS",
+  "version": "0.31.20",
+  "minAppVersion": "1.8.3",
+  "description": "Quick capture, Inbox triage, natural-language capture, note resurfacing, system maintenance, and a Tasks center.",
+  "author": "WhizOS",
+  "isDesktopOnly": false
+}

@@ -1,0 +1,16 @@
+filters:
+  and:
+    - "file.ext == \"md\""
+    - "file.inFolder(\"300 Tracker/302 Purchases\")"
+views:
+  - type: table
+    name: Table
+    order:
+      - created
+      - file.name
+      - price
+    sort:
+      - property: created
+        direction: DESC
+      - property: file.name
+        direction: ASC

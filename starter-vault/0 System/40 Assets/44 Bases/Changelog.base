@@ -1,0 +1,15 @@
+filters:
+  and:
+    - "file.ext == \"md\""
+    - "file.inFolder(\"0 System/20 Maintenance/22 Changelog\")"
+views:
+  - type: table
+    name: Table
+    order:
+      - created
+      - file.name
+    sort:
+      - property: created
+        direction: DESC
+      - property: file.name
+        direction: ASC

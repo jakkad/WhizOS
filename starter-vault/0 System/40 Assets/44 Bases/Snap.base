@@ -1,0 +1,34 @@
+filters:
+  and:
+    - file.ext == "md"
+    - file.inFolder("400 Ops/410 Snap")
+views:
+  - type: table
+    name: Active
+    filters:
+      and:
+        - '!list(status).contains("done")'
+    order:
+      - urgency
+      - file.name
+      - status
+      - due
+      - created
+    sort:
+      - property: urgency
+        direction: ASC
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: All
+    order:
+      - urgency
+      - file.name
+      - status
+      - due
+      - updated
+    sort:
+      - property: urgency
+        direction: ASC
+      - property: file.name
+        direction: ASC

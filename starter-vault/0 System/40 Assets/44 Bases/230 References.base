@@ -1,0 +1,19 @@
+filters:
+  and:
+    - file.folder == "200 Brain/230 References"
+    - '!file.folder.contains("template")'
+views:
+  - type: table
+    name: Table
+    order:
+      - file.name
+      - topic
+      - created
+    sort:
+      - property: topic
+        direction: ASC
+      - property: created
+        direction: DESC
+    columnSize:
+      file.name: 498
+      note.topic: 305

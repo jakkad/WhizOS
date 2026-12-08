@@ -1,0 +1,12 @@
+{
+  "name": "whizos-dashboard",
+  "version": "0.31.20",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build.cjs",
+    "check": "node --check src/main.js && node --check main.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

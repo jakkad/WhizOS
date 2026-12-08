@@ -1,0 +1,19 @@
+filters:
+  and:
+    - '!file.folder.contains("template")'
+    - file.folder == "0 System/20 Maintenance/21 Backup Log"
+views:
+  - type: table
+    name: Table
+    order:
+      - created
+      - file.name
+      - storage
+      - module
+    sort:
+      - property: module
+        direction: ASC
+      - property: created
+        direction: DESC
+    columnSize:
+      file.name: 310

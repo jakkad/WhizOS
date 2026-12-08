@@ -1,0 +1,51 @@
+filters:
+  and:
+    - "file.ext == \"md\""
+    - "file.inFolder(\"200 Brain/220 Capture\")"
+views:
+  - type: table
+    name: Table
+    order:
+      - file.name
+      - topic
+      - created
+      - status
+      - author
+      - source
+    sort:
+      - property: created
+        direction: DESC
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Inbox
+    filters:
+      and:
+        - "list(status).contains(\"inbox\")"
+    order:
+      - file.name
+      - topic
+      - created
+      - status
+      - source
+    sort:
+      - property: created
+        direction: DESC
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Missing source
+    filters:
+      and:
+        - "!source.isTruthy()"
+    order:
+      - file.name
+      - topic
+      - created
+      - status
+      - author
+    sort:
+      - property: created
+        direction: DESC
+      - property: file.name
+        direction: ASC
