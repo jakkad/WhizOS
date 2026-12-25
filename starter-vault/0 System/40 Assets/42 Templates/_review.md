@@ -4,7 +4,7 @@ cover:
 rating:
 finished:
 ---
-## المراجعة
+## Review
 
 
-## الملخص
+## Summary

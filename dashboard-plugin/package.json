@@ -5,7 +5,8 @@
   "scripts": {
     "build": "node scripts/build.cjs",
     "check": "node --check src/main.js && node --check main.js",
-    "release": "node scripts/release.cjs"
+    "release": "node scripts/release.cjs",
+    "test": "node --test scripts/*.test.cjs"
   },
   "engines": {
     "node": ">=20"

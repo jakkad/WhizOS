@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const os = require("node:os");
+const { createHash } = require("node:crypto");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 
@@ -27,30 +28,33 @@ for (const file of files) {
 const stage = fs.mkdtempSync(path.join(os.tmpdir(), "whizos-release-"));
 const release = path.join(stage, "WhizOS");
 try {
-  fs.mkdirSync(path.join(release, "dashboard-plugin"), { recursive: true });
-  for (const file of files) fs.copyFileSync(path.join(plugin, file), path.join(release, "dashboard-plugin", file));
-  fs.copyFileSync(path.join(root, "README.md"), path.join(release, "README.md"));
-  const top = new Set([".obsidian", "0 System", "100 Projects", "200 Brain", "300 Tracker", "400 Ops", "Start Here.md", "Tasks.md"]);
-  const config = new Set([".obsidian/app.json", ".obsidian/appearance.json", ".obsidian/community-plugins.json",
-    ".obsidian/core-plugins.json", ".obsidian/daily-notes.json", ".obsidian/templates.json"]);
-  const assets = new Set(["manifest.json", "theme.css", "DM-Sans-LICENSE.txt", "IBM-Plex-Mono-LICENSE.txt"]);
-  fs.cpSync(starter, path.join(release, "starter-vault"), { recursive: true, filter(source) {
-    const parts = path.relative(starter, source).split(path.sep);
-    const rel = parts.join("/");
-    if (!rel) return true;
-    if (!top.has(parts[0]) || fs.lstatSync(source).isSymbolicLink()) return false;
-    if (parts[0] !== ".obsidian") return fs.statSync(source).isDirectory() ||
-      [".md", ".base"].includes(path.extname(source)) || parts.at(-1) === ".gitkeep";
-    if (parts.length === 1 || config.has(rel)) return true;
-    const bucket = parts[1];
-    if (bucket === "plugins") return parts.length === 2 || parts[2] === manifest.id &&
-      (parts.length === 3 || parts.length === 4 && [...files, "data.json"].includes(parts[3]));
-    if (bucket === "themes") return parts.length === 2 || parts[2] === "Ergond" &&
-      (parts.length === 3 || parts.length === 4 && assets.has(parts[3]));
-    return false;
-  } });
+  // Only stage reviewed bytes. Never walk a vault or copy local plugin state.
+  const approved = require("./release-files.json");
+  for (const [relative, digest] of Object.entries(approved)) {
+    const parts = relative.split("/");
+    if (parts.some(part => !part || part === "." || part === ".." || part.includes("\\")) ||
+        /^(workspace.*|data)\.json$/i.test(parts.at(-1))) {
+      throw Error("Invalid release path: " + relative);
+    }
+    let source = root;
+    for (const part of parts) {
+      source = path.join(source, part);
+      const stat = fs.lstatSync(source);
+      if (stat.isSymbolicLink()) throw Error("Symlink in release path: " + relative);
+    }
+    if (!fs.statSync(source).isFile()) throw Error("Expected a regular file: " + relative);
+    const contents = fs.readFileSync(source);
+    if (createHash("sha256").update(contents).digest("hex") !== digest) {
+      throw Error("Review changed release file before packaging: " + relative);
+    }
+    const destination = path.join(release, relative);
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    fs.writeFileSync(destination, contents, { flag: "wx" });
+  }
   fs.mkdirSync(output, { recursive: true });
-  execFileSync("zip", ["-qrX", path.join(stage, "WhizOS.zip"), "WhizOS"], { cwd: stage });
+  execFileSync("zip", ["-qrX", path.join(stage, "WhizOS.zip"), "WhizOS"], {
+    cwd: stage, env: { PATH: process.env.PATH, COPYFILE_DISABLE: "1" }
+  });
   fs.copyFileSync(path.join(stage, "WhizOS.zip"), archive);
   console.log(archive);
 } finally {

@@ -23,7 +23,9 @@ Run `npm run build` and `npm run check` from `dashboard-plugin/` with Node.js 20
 
 ## Make a release candidate
 
-Run the build and check commands, then copy the rebuilt `main.js` into the starter vault's plugin folder. Run `npm run release` from `dashboard-plugin/` (requires the `zip` command). The release script checks versions and keeps the two plugin copies in sync. It omits workspace history, macOS metadata, and the unused Primary theme. DM Sans and IBM Plex Mono retain their font notices with both the plugin and the Ergond theme.
+Run the build and check commands, then copy the rebuilt `main.js` into the starter vault's plugin folder. Run `npm run release` from `dashboard-plugin/` (requires `zip`). The script verifies both plugin copies and packages only files listed in `scripts/release-files.json`. Workspace history, saved plugin settings, extra notes, and the unused Primary theme stay out of the ZIP.
+
+Each listed file has a reviewed SHA-256 digest. If a file changes, inspect its diff for personal content before updating its digest. Run `shasum -a 256 "path/to/file"` from the repository root for each intentional change. Keep both plugin copies identical. Run `npm test` in `dashboard-plugin/` to check the release safeguards (requires `zip` and `unzip`).
 
 Use an extracted copy of the resulting ZIP to test installation. In an existing vault, the Folders settings cover Manual, Projects, Assets and maintenance logs; other modules such as Quick Capture still use their documented WhizOS defaults. Test on a copy of an existing vault before enabling the plugin there.
 

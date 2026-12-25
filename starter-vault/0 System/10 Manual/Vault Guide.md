@@ -13,6 +13,7 @@ type: guide
 | Journal | `200 Brain/210 Daily Notes` |
 | Brain | Capture, References, and Originals under `200 Brain`. |
 | Tracker | Highlights and Purchases under `300 Tracker`. Add a Base scoped to a folder under `300 Tracker` to add a collection. |
+| Habits | Daily check-ins and streaks use one Markdown note per habit in `300 Tracker/303 Habits`. |
 | Garden and Timeline | Notes to revisit and vault activity. |
 | Review | `200 Brain/270 Weekly Reviews` |
 | Future me | Letters in `200 Brain/250 Future Me` and decisions in `200 Brain/260 Decision Log`. |

@@ -1,4 +1,3 @@
-// Chartroom Workspace demo embedded from the original source and preview fixture.
 const chartroomDemo = (() => {
   const nativeRequire = require;
   const modules = {
@@ -1840,9 +1839,6 @@ module.exports = { h, put, replace, icon, button, row, stack, muted, chip, empty
   field, input, textarea, select, segments, metric, check, table, menu, filterable, ring };
 
 },
-"./fixture": function(module, exports, require) {
-module.exports = {"demo": {"version": 1, "scope": "", "exclude": "Templates, Assets, Attachments", "folder": "", "captureMode": "Inbox note", "inboxPath": "Inbox.md", "journalFolder": "Journal", "reviewFolder": "Reviews", "properties": {"type": "type", "category": "categories", "status": "status", "project": "project", "topics": "topics", "place": "place", "rating": "rating", "cost": "cost", "people": "people", "date": "date", "created": "created", "priority": "priority", "summary": "summary", "claim": "claim"}, "goals": {"words": 300, "minutes": 15, "tasks": 3}, "panels": {"rhythm": true, "letters": true, "next": true, "outcomes": true, "calendar": true}, "letters": [{"id": "past-demo", "written": "2026-05-03", "when": "2026-11-03", "text": "Dear future me. By now the market stall has had a full season. I hope you still bake on Sunday mornings, and that you wrote down what the first Saturday felt like. Be kind about the prices."}, {"id": "future-demo", "written": "2026-11-03", "when": "2027-05-03", "text": "Did the stall make its first thousand? Did you keep Sundays free?"}], "decisions": [{"id": "decision-demo", "written": "2026-10-02", "when": "2026-11-02", "title": "Raise stall prices by ten percent", "prediction": "We will sell nearly as much, and cover the cost of better flour.", "outcome": ""}], "lessons": [{"id": "lesson-1", "text": "Small loaves sell out; big loaves come home.", "week": "2026-10-12"}, {"id": "lesson-2", "text": "Ask the question before the meeting, not after.", "week": "2026-10-19"}, {"id": "lesson-3", "text": "Write the title last, once you know the claim.", "week": "2026-10-26"}], "drafts": [{"id": "draft-demo", "name": "The first Saturday", "text": "The market started long before the first customer arrived.", "date": "2026-11-01"}], "recall": [{"id": "recall-demo", "path": "Notes on small business.md", "question": "Which loaf sizes sold out at the market?", "answer": "Small loaves sold out. The big ones came home.", "when": "2026-11-03"}], "activity": [{"id": "demo-w", "kind": "words", "date": "2026-11-03", "value": 212}, {"id": "demo-r", "kind": "minutes", "date": "2026-11-03", "value": 10}, {"id": "demo-p", "kind": "pomodoro", "date": "2026-11-03", "value": 2}], "outcomes": {"2026-11-02": [{"text": "Finish the Saturday stall setup", "done": false}, {"text": "Check the studio draft", "done": true}]}, "hidden": {}, "seen": {}, "learned": [0, 4], "assistant": {"provider": "anthropic", "custom": [], "models": {"anthropic": [{"id": "claude-sonnet-demo", "label": "Claude Sonnet · Demo model"}], "openrouter": [{"id": "demo/example", "label": "Demo model"}, {"id": "demo/another", "label": "Another demo model"}], "ollama": [{"id": "demo-local", "label": "Demo local model"}]}, "selected": {}, "secrets": {}, "proposals": true, "style": "", "pageButtons": {"Home": true, "Write": true, "Review": true}, "modulePaths": "", "promptPaths": ""}, "maturity": {"links": 2, "claim": true, "summary": true, "category": true}, "gardenDays": 30, "openOnStart": true, "demoDate": "2026-11-03", "demoConnection": true}, "fixture": [["A Small Room by the Sea.md", "---\ntype: [\"[[Films]]\"]\ncategories: [\"[[Experiences]]\"]\nrating: 9\ncost: 12\ndate: \"2026-08-20\"\ncreated: \"2026-08-20\"\n---\n\n\n", 1787227200000], ["Balcony garden plan.md", "---\ntype: \"Side project\"\ncategories: [\"[[Projects]]\"]\nstatus: \"In progress\"\ntopics: [\"Garden\"]\n---\n\nThe next step and notes for Balcony garden plan.\n", 1793102400000], ["Bramble Table.md", "---\ntype: [\"[[Restaurants]]\"]\ncategories: [\"[[Experiences]]\"]\nplace: \"Harbourside\"\ncuisine: \"Indian\"\nrating: 8\ncost: 31\npeople: [\"[[People/Dev|Dev]]\"]\ndate: \"2026-09-10\"\ncreated: \"2026-09-10\"\n---\n\nA place to remember in Harbourside.\n", 1789041600000], ["Corner Coffee.md", "---\ntype: [\"[[Coffee]]\"]\ncategories: [\"[[Experiences]]\"]\nplace: \"Harbourside\"\npeople: [\"[[People/Noor|Noor]]\"]\nrating: 6\ncost: 15\ndate: \"2026-10-05\"\ncreated: \"2026-10-05\"\n---\n\n\n", 1791201600000], ["Harvest Grill.md", "---\ntype: [\"[[Restaurants]]\"]\ncategories: [\"[[Experiences]]\"]\nplace: \"Greenfield\"\ncuisine: \"Grill\"\nrating: 8\ncost: 38\npeople: [\"[[People/Maya|Maya]]\"]\ndate: \"2026-06-10\"\ncreated: \"2026-06-10\"\n---\n\nA place to remember in Greenfield.\n", 1781092800000], ["Home budget 2027.md", "---\ntype: \"Side project\"\ncategories: [\"[[Projects]]\"]\nstatus: \"Inbox\"\ntopics: [\"Finance\"]\n---\n\nThe next step and notes for Home budget 2027.\n", 1792843200000], ["How Maps Begin.md", "---\ntype: [\"[[Books]]\"]\ncategories: [\"[[Experiences]]\"]\nrating: 9\ncost: 30\ndate: \"2026-09-22\"\ncreated: \"2026-09-22\"\n---\n\n\n", 1790078400000], ["Inbox.md", "# Inbox\n\n- Look up paper weights for the stall sign <!-- cr:2026-10-18 -->\n- Start a list of walks to take when it cools down <!-- cr:2026-10-29 -->\n- Find a spot for the spare proofing basket <!-- cr:2026-10-30 -->\n- Read the library newsletter <!-- cr:2026-10-31 -->\n- Ask about the Saturday market schedule <!-- cr:2026-11-01 -->\n- Pick a photo for the studio homepage <!-- cr:2026-11-01 -->\n- Get the title of that bakery book <!-- cr:2026-11-01 -->\n- Try a different paper for the menu <!-- cr:2026-11-02 -->\n- Look for a new trail route <!-- cr:2026-11-02 -->\n- Make a rough outline for the December issue <!-- cr:2026-11-03 -->\n", 1793620800000], ["Juniper Kitchen.md", "---\ntype: [\"[[Restaurants]]\"]\ncategories: [\"[[Experiences]]\"]\nplace: \"Old Town\"\ncuisine: \"Cafe\"\nrating: 9\ncost: 35\npeople: [\"[[People/Ines|Ines]]\"]\ndate: \"2026-10-11\"\ncreated: \"2026-10-11\"\n---\n\nA place to remember in Old Town.\n", 1791720000000], ["Kettle & Paper.md", "---\ntype: [\"[[Coffee]]\"]\ncategories: [\"[[Experiences]]\"]\nplace: [\"Market Street\",\"Greenfield\"]\nrating: 7\ncost: 15\ndate: \"2026-10-09\"\ncreated: \"2026-10-09\"\n---\n\n\n", 1791547200000], ["Little Fern.md", "---\ntype: [\"[[Restaurants]]\"]\ncategories: [\"[[Experiences]]\"]\nplace: \"Greenfield\"\ncuisine: \"Cafe\"\nrating: 7\ncost: 18\ndate: \"2026-10-22\"\ncreated: \"2026-10-22\"\n---\n\nA place to remember in Greenfield.\n", 1792670400000], ["Neighborhood walks.md", "---\ntype: \"Side project\"\ncategories: [\"[[Projects]]\"]\nstatus: \"Backlog\"\ntopics: [\"Maps\"]\n---\n\nThe next step and notes for Neighborhood walks.\n", 1787400000000], ["Newsletter relaunch.md", "---\ntype: \"Side project\"\ncategories: [\"[[Projects]]\"]\nstatus: \"Backlog\"\ntopics: [\"Writing\"]\n---\n\nThe next step and notes for Newsletter relaunch.\n", 1791633600000], ["Notes on slow craft.md", "---\ncategories: [\"[[Writing]]\"]\nclaim: true\nsummary: \"Make room for deliberate practice.\"\n---\n\nLet each batch teach one thing.\n", 1793620800000], ["Notes on small business.md", "---\ncategories: [\"[[Writing]]\"]\nclaim: true\ntopics: [\"Baking\"]\nsummary: \"Short notes about working for yourself.\"\n---\n\nA small change in price is a decision about who the market stall can serve.\n", 1793707200000], ["Olive & Ember.md", "---\ntype: [\"[[Restaurants]]\"]\ncategories: [\"[[Experiences]]\"]\nplace: \"Old Town\"\ncuisine: \"Italian\"\nrating: 9\ncost: 42\npeople: [\"[[People/Tomas|Tomas]]\"]\ndate: \"2026-09-15\"\ncreated: \"2026-09-15\"\n---\n\nA place to remember in Old Town.\n", 1789473600000], ["On Quiet Work.md", "---\ntype: [\"[[Books]]\"]\ncategories: [\"[[Experiences]]\"]\nrating: 8\ncost: 19\ndate: \"2026-08-19\"\ncreated: \"2026-08-19\"\n---\n\n\n", 1787140800000], ["Photo archive cleanup.md", "---\ntype: \"Side project\"\ncategories: [\"[[Projects]]\"]\nstatus: \"Backlog\"\ntopics: [\"Photos\"]\n---\n\nThe next step and notes for Photo archive cleanup.\n", 1789214400000], ["Pocket Atlas app.md", "---\ntype: \"Side project\"\ncategories: [\"[[Projects]]\"]\nstatus: \"In progress\"\ntopics: [\"Maps\"]\n---\n\nA pocket guide for neighborhood walks.\n\n- [ ] Sketch the map filter sheet [duration:: 30m] 📅 2026-11-04\n- [ ] Write the map legend [duration:: 15m]\n- [x] Collect map references ✅ 2026-11-03\n", 1793620800000], ["Red Lantern.md", "---\ntype: [\"[[Restaurants]]\"]\ncategories: [\"[[Experiences]]\"]\nplace: \"Market Street\"\ncuisine: \"Chinese\"\nrating: 6\ncost: 22\ndate: \"2026-08-03\"\ncreated: \"2026-08-03\"\n---\n\nA place to remember in Market Street.\n", 1785758400000], ["Sourdough starter log.md", "---\ntopics: [\"Baking\"]\ntype: \"Reference\"\n---\n\nA starter kept at room temperature needs attention on warm days.\n", 1787918400000], ["Spanish by spring.md", "---\ntype: \"Side project\"\ncategories: [\"[[Projects]]\"]\nstatus: \"In progress\"\ntopics: [\"Languages\"]\n---\n\nThe next step and notes for Spanish by spring.\n", 1793620800000], ["Stall banner design.md", "---\ntype: \"Note\"\ncategories: [\"[[Projects]]\"]\nproject: \"[[Plans/Autumn market stall|Autumn market stall]]\"\nstatus: \"In progress\"\ncreated: \"2026-09-30\"\n---\n\nPart of [[Plans/Autumn market stall|Autumn market stall]].\n", 1790769600000], ["Stall packing list.md", "---\ntype: \"Note\"\ncategories: [\"[[Projects]]\"]\nproject: \"[[Plans/Autumn market stall|Autumn market stall]]\"\nstatus: \"Backlog\"\ncreated: \"2026-10-14\"\n---\n\nPart of [[Plans/Autumn market stall|Autumn market stall]].\n", 1791979200000], ["Stall price list.md", "---\ntype: \"Note\"\ncategories: [\"[[Projects]]\"]\nproject: \"[[Plans/Autumn market stall|Autumn market stall]]\"\nstatus: \"Done\"\ncreated: \"2026-09-12\"\n---\n\nPart of [[Plans/Autumn market stall|Autumn market stall]].\n", 1789214400000], ["Studio website refresh.md", "---\ntype: \"Side project\"\ncategories: [\"[[Projects]]\"]\nstatus: \"In progress\"\ntopics: [\"Writing\"]\n---\n\nThe next step and notes for Studio website refresh.\n", 1793620800000], ["Sunday Pour.md", "---\ntype: [\"[[Coffee]]\"]\ncategories: [\"[[Experiences]]\"]\nplace: \"Old Town\"\nrating: 9\ncost: 10\ndate: \"2026-10-18\"\ncreated: \"2026-10-18\"\n---\n\n\n", 1792324800000], ["The Green Cup.md", "---\ntype: [\"[[Coffee]]\"]\ncategories: [\"[[Experiences]]\"]\nplace: \"Greenfield\"\nrating: 8\ncost: 13\ndate: \"2026-10-14\"\ncreated: \"2026-10-14\"\n---\n\n\n", 1791979200000], ["The Last Tram.md", "---\ntype: [\"[[Films]]\"]\ncategories: [\"[[Experiences]]\"]\nrating: 7\ncost: 10\ndate: \"2026-10-02\"\ncreated: \"2026-10-02\"\n---\n\n\n", 1790942400000], ["The Orchard Atlas.md", "---\ntype: [\"[[Books]]\"]\ncategories: [\"[[Experiences]]\"]\nrating: 9\ncost: 24\ndate: \"2026-07-12\"\ncreated: \"2026-07-12\"\n---\n\n\n", 1783857600000], ["The Salt House.md", "---\ntype: [\"[[Restaurants]]\"]\ncategories: [\"[[Experiences]]\"]\nplace: \"Harbourside\"\ncuisine: \"Seafood\"\nrating: 10\ncost: 95\npeople: [\"[[People/Noor|Noor]]\"]\ndate: \"2026-07-09\"\ncreated: \"2026-07-09\"\n---\n\nAsk for the table by the window.\n", 1783598400000], ["Trail running log.md", "---\ntype: \"Side project\"\ncategories: [\"[[Projects]]\"]\nstatus: \"Done\"\ntopics: [\"Running\"]\n---\n\nThe next step and notes for Trail running log.\n", 1790769600000], ["Try this - Chartroom walkthrough.md", "---\nclaim: true\nsummary: \"Try capture, logging and review.\"\n---\n\nOpen the workspace from the ribbon.\n", 1793534400000], ["Twenty Two.md", "---\ntype: [\"[[Restaurants]]\"]\ncategories: [\"[[Experiences]]\"]\nplace: \"Market Street\"\ncuisine: \"Grill\"\nrating: 9\ncost: 17\ndate: \"2026-10-29\"\ncreated: \"2026-10-29\"\n---\n\nA place to remember in Market Street.\n", 1793275200000], ["Website - about page copy.md", "---\ntype: \"Note\"\ncategories: [\"[[Projects]]\"]\nstatus: \"In progress\"\nproject: \"[[Studio website refresh]]\"\n---\n\nThe next step and notes for Website - about page copy.\n", 1793620800000], ["Website - page map.md", "---\ntype: \"Note\"\ncategories: [\"[[Projects]]\"]\nstatus: \"Done\"\nproject: \"[[Studio website refresh]]\"\n---\n\n\n", 1791374400000], ["Welcome.md", "Open **Chartroom Workspace** from the ribbon or the command palette.\n\nThis vault contains fictional notes and a fixed demo date of 3 November 2026.\n\nTry the **Brain** view in the WhizOS sidebar.\n", 1793620800000], ["What deserves a second look.md", "---\ntype: \"Prompt\"\n---\n\nWhich idea has become more interesting since you wrote it down?\n", 1793620800000], ["What surprised you this week.md", "---\ntype: \"Prompt\"\n---\n\nWhat did you learn from a small mistake?\n", 1793620800000], ["Winter Light.md", "---\ntype: [\"[[Films]]\"]\ncategories: [\"[[Experiences]]\"]\nrating: 8\ncost: 9\ndate: \"2026-09-12\"\ncreated: \"2026-09-12\"\n---\n\n\n", 1789214400000], ["Winter bread trials.md", "---\ntype: \"Side project\"\ncategories: [\"[[Projects]]\"]\nstatus: \"Inbox\"\ntopics: [\"Baking\"]\n---\n\nThe next step and notes for Winter bread trials.\n", 1788955200000], ["People/Dev.md", "---\ntype: \"Person\"\nbirthday: \"05-02\"\n---\n\nNotes about catching up with Dev.\n", 1793620800000], ["People/Ines.md", "---\ntype: \"Person\"\nbirthday: \"12-21\"\n---\n\nNotes about catching up with Ines.\n", 1793620800000], ["People/Maya.md", "---\ntype: \"Person\"\nbirthday: \"03-04\"\n---\n\nNotes about catching up with Maya.\n", 1793620800000], ["People/Noor.md", "---\ntype: \"Person\"\nbirthday: \"11-10\"\n---\n\nNotes about catching up with Noor.\n", 1793620800000], ["People/Tomas.md", "---\ntype: \"Person\"\nbirthday: \"07-19\"\n---\n\nNotes about catching up with Tomas.\n", 1793620800000], ["Plans/Autumn market stall.md", "---\ntype: \"Side project\"\ncategories: [\"[[Projects]]\"]\nstatus: \"In progress\"\npriority: \"High\"\ntopics: [\"Baking\"]\ncreated: \"2026-09-10\"\n---\n\nA table at the Saturday market, selling small loaves and jam.\n\n- [[Stall price list]]\n- [[Stall banner design]]\n- [[Stall packing list]]\n", 1793361600000]]};
-},
 "./module-settings": function(module, exports, require) {
 const { Notice } = require("obsidian");
 const { h } = require("./ui");
@@ -3236,10 +3232,17 @@ const { isoDate, parseDay, shift, shiftMonth, fileName } = require('./model');
 const colors = { Jade: '#209e80', Iris: '#8670dc', Tangerine: '#ed8042', Lake: '#398ed4', Rose: '#d95682', Honey: '#cf991b' };
 
 const { stringifyYaml } = require('obsidian');
-const habitFolder = '300 Tracker/309 Habits';
+const habitFolder = '300 Tracker/303 Habits';
+const isHabitFolder = path => /^300 Tracker\/(?:\d+ )?Habits$/.test(path);
+
+// Keep previously created habits accessible without moving anyone's notes.
+function habitFolders(vault) {
+  const folders = vault.getAbstractFileByPath('300 Tracker')?.children ?? [];
+  return folders.filter(item => item.children && isHabitFolder(item.path));
+}
 
 function readHabits(app) {
-  const files = app.vault.getAbstractFileByPath(habitFolder)?.children ?? [];
+  const files = habitFolders(app.vault).flatMap(folder => folder.children);
   return files.filter(file => file.extension === 'md').sort((a, b) => a.stat.ctime - b.stat.ctime).flatMap(file => {
     const props = app.metadataCache.getFileCache(file)?.frontmatter;
     if (props?.type !== 'habit') return [];
@@ -3251,7 +3254,7 @@ function readHabits(app) {
 }
 
 function checkFile(file) {
-  if (file.parent?.path !== habitFolder || file.extension !== 'md') throw Error('This habit note has moved.');
+  if (!isHabitFolder(file.parent?.path) || file.extension !== 'md') throw Error('This habit note has moved.');
 }
 
 function updateHabit(app, file, update) {
@@ -3268,11 +3271,13 @@ async function saveHabit(app, habit, name, color) {
     throw Error('That habit already exists.');
   const stem = fileName(name);
   if (!stem) throw Error('Include a letter or number in the habit name.');
-  const path = habitFolder + '/' + stem + '.md';
+  const existing = habitFolders(vault);
+  const folder = habit?.file.parent.path ?? (existing.length === 1 ? existing[0].path : habitFolder);
+  const path = folder + '/' + stem + '.md';
   const rename = habit && name !== habit.name && habit.file.path !== path;
   if ((!habit || rename) && vault.getAbstractFileByPath(path)) throw Error('A note with that name already exists.');
   if (!habit) {
-    if (!vault.getAbstractFileByPath(habitFolder)) await vault.createFolder(habitFolder);
+    await require("./manual").ensureVaultFolder(vault, folder);
     const yaml = stringifyYaml({ type: 'habit', habit: name, color, checkins: [] });
     await vault.create(path, '---\n' + yaml.trimEnd() + '\n---\n\n');
     return;
@@ -3402,7 +3407,7 @@ function todayHabits(view, today) {
     })));
 }
 
-module.exports = { habitsPage, habitFolder, todayHabits, refreshAtMidnight };
+module.exports = { habitsPage, isHabitFolder, todayHabits, refreshAtMidnight };
 },
 "./tracker": function(module, exports, require) {
 const { parseYaml } = require("obsidian");
@@ -4167,8 +4172,7 @@ const collections = {
   "200 Brain/260": ["Decision log", "flag", "blue"],
   "200 Brain/270": ["Weekly review", "calendar-check", "green"],
   "300 Tracker/301 Highlights": ["Highlight", "notebook", "blue"],
-  "300 Tracker/302 Purchases": ["Purchase", "shopping-bag", "ochre"],
-  "300 Tracker/309 Habits": ["Habit", "circle-check", "teal"]
+  "300 Tracker/302 Purchases": ["Purchase", "shopping-bag", "ochre"]
 };
 
 function itemType({ path, folder }, sources) {
@@ -4184,6 +4188,7 @@ function itemType({ path, folder }, sources) {
   const task = taskSource({ path });
   if (task) return [task.label + " task", task.icon, task.tone];
   const [root, subfolder] = path.split("/");
+  if (require("./habits").isHabitFolder(root + "/" + subfolder)) return ["Habit", "circle-check", "teal"];
   const collection = collections[root + "/" + subfolder] ?? collections[root + "/" + /^\d+/.exec(subfolder ?? "")?.[0]];
   if (collection) return collection;
   const projectKind = projectNoteKind(sources.projects, path);
@@ -5439,17 +5444,16 @@ class DemoNoteModal extends Modal {
 
 class DemoSession {
   constructor(plugin, saved) {
-    const { demo, fixture } = require("./fixture");
     this.plugin = plugin;
     this.views = new Set();
     this.noteModals = new Set();
     this.files = new Map();
     this.folders = new Set(saved?.folders ?? []);
-    this.data = newState(structuredClone(saved?.state ?? demo));
+    this.data = newState(structuredClone(saved?.state ?? {}));
     this.data.openOnStart = false;
     this.data.assistant.secrets = {};
     this.sessionKeys = new Map();
-    for (const [path, source, stamp, created] of saved?.files ?? fixture) {
+    for (const [path, source, stamp, created] of saved?.files ?? []) {
       this.insert(path, source, stamp, created);
     }
     this.app = {
@@ -5693,7 +5697,7 @@ class ChartroomDemoView extends ItemView {
   }
 }
 
-module.exports = { VaultActivity, habitFolder: require("./habits").habitFolder, ensureVaultFolder, manualFolder, sourceFolder, helperFolder, withinFolder, markdownFilesIn, ChartroomDemoView, DEMO_VIEW, taskSources, normalize, ...require("./module-settings") };
+module.exports = { VaultActivity, isHabitFolder: require("./habits").isHabitFolder, ensureVaultFolder, manualFolder, sourceFolder, helperFolder, withinFolder, markdownFilesIn, ChartroomDemoView, DEMO_VIEW, taskSources, normalize, ...require("./module-settings") };
 
 },
 "./demo-assistant": function(module, exports, require) {
@@ -6062,7 +6066,7 @@ function buildSystemEntryForm(parent, plugin, kind, folder, onSave) {
   let titlePrefix = "";
   const date = field("Date", "input", { type: "date", required: "" });
   const module = change ? null : field("Module", "input", { placeholder: "e.g. Project notes" });
-  const storage = change ? null : field("Storage", "input", { placeholder: "e.g. Proton Drive, SSD Drive" });
+  const storage = change ? null : field("Storage", "input", { placeholder: "e.g. External drive" });
   const details = field("Details", "textarea", { rows: "5" });
   const preview = form.createEl("p", { cls: "whizos-capture-preview", attr: { "aria-live": "polite" } });
   const error = form.createEl("p", { cls: "whizos-capture-error", attr: { role: "alert" } });
@@ -6673,8 +6677,8 @@ module.exports = class DashboardPlugin extends Plugin {
           this.scheduleDashboardRefresh(view, system);
         }
       } else if (route === "Habits") {
-        const root = chartroomDemo.habitFolder;
-        if ([oldPath, file.path].filter(Boolean).some(path => path === root || path.startsWith(root + "/") || (folder && root.startsWith(path + "/"))))
+        if ([oldPath, file.path].filter(Boolean).some(path =>
+          path === "300 Tracker" || chartroomDemo.isHabitFolder(path.split("/").slice(0, 2).join("/"))))
           this.scheduleDashboardRefresh(view);
       } else if ((indexed && route !== "Tracker" && view.usesLiveNotes()) ||
           (base && route === "Tracker") ||

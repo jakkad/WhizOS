@@ -1,2 +1,15 @@
 dist/
 .DS_Store
+
+# Local Obsidian sessions and private vault content
+starter-vault/.obsidian/workspace*.json
+starter-vault/.obsidian/plugins/*/data.json
+starter-vault/100 Projects/**
+starter-vault/200 Brain/**
+starter-vault/300 Tracker/**
+starter-vault/400 Ops/**
+starter-vault/0 System/20 Maintenance/**
+starter-vault/0 System/40 Assets/41 Attachments/**
+!starter-vault/**/
+!starter-vault/**/.gitkeep
+starter-vault/.trash/
