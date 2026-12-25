@@ -49,10 +49,6 @@ try {
       (parts.length === 3 || parts.length === 4 && assets.has(parts[3]));
     return false;
   } });
-  // Start with an empty catalog even if the starter vault was used for testing.
-  const catalog = path.join(release, "starter-vault", "0 System", "40 Assets", "43 Plugin Assets");
-  fs.mkdirSync(catalog, { recursive: true });
-  fs.writeFileSync(path.join(catalog, "Inspiration Catalog.json"), "{}\n");
   fs.mkdirSync(output, { recursive: true });
   execFileSync("zip", ["-qrX", path.join(stage, "WhizOS.zip"), "WhizOS"], { cwd: stage });
   fs.copyFileSync(path.join(stage, "WhizOS.zip"), archive);
