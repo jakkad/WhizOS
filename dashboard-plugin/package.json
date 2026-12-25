@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "build": "node scripts/build.cjs",
-    "check": "node --check src/main.js && node --check main.js"
+    "check": "node --check src/main.js && node --check main.js",
+    "release": "node scripts/release.cjs"
   },
   "engines": {
     "node": ">=20"

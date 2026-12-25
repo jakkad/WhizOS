@@ -20,3 +20,11 @@ See the [Vault Guide](starter-vault/0%20System/10%20Manual/Vault%20Guide.md) for
 ## Build
 
 Run `npm run build` and `npm run check` from `dashboard-plugin/` with Node.js 20 or later. The build copies the editable plugin bundle from `src/main.js` to the installable `main.js`. Copy the installable files into `starter-vault/.obsidian/plugins/whizos-dashboard/` to test your changes.
+
+## Make a release candidate
+
+Run the build and check commands, then copy the rebuilt `main.js` into the starter vault's plugin folder. Run `npm run release` from `dashboard-plugin/` (requires the `zip` command). The release script checks versions and keeps the two plugin copies in sync. It omits workspace history, macOS metadata, and the unused Primary theme. DM Sans and IBM Plex Mono retain their font notices with both the plugin and the Ergond theme.
+
+Use an extracted copy of the resulting ZIP to test installation. In an existing vault, the Folders settings cover Manual, Projects, Assets and maintenance logs; other modules such as Quick Capture still use their documented WhizOS defaults. Test on a copy of an existing vault before enabling the plugin there.
+
+This is a private release candidate. Choose a license for the original WhizOS code and Ergond assets before public redistribution. The bundled third-party fonts retain their own licenses.

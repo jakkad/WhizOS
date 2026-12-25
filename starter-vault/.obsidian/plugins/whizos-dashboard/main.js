@@ -124,7 +124,8 @@ module.exports = {
         secret.value = '';
       }
       await this.changed();
-    }, this.app.secretStorage?.setSecret ? 'Saved with Obsidian Secret Storage.' : 'This Obsidian version keeps the key for this session only.');
+    }, { glyph: 'key-round', description: this.app.secretStorage?.setSecret
+      ? 'Saved with Obsidian Secret Storage.' : 'This Obsidian version keeps the key for this session only.' });
   },
 
   providerForm(provider) {
@@ -314,11 +315,12 @@ module.exports = {
       const files = [...new Set([state.path.trim(), state.module].filter(Boolean))];
       const description = 'Send this message to ' + provider.name + ' (' + new URL(provider.url).host + ').';
       if (!files.length) { void this.run(() => this.sendChat(state, provider, files)); return; }
-      this.modalForm('Share these notes?', stack(h('p', {}, description), h('ul', {}, files.map(path => h('li', {}, path)))),
+      this.modalForm('Share these notes?', h('div', 'cr-form-panel', h('p', {}, description),
+        h('ul', {}, files.map(path => h('li', {}, path)))),
         'Send with context', () => {
           this.closeModal(false);
           void this.run(() => this.sendChat(state, provider, files));
-        }, 'The selected note and module text will be included in this request.');
+        }, { glyph: 'share', description: 'The selected note and module text will be included in this request.' });
     }, { kind: 'primary', icon: 'arrow-up', disabled: state.pending });
     form.addEventListener('keydown', event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); send.click(); } });
     put(this.page, title('Assistant chat', 'Chatting with ' + provider.name,
@@ -595,13 +597,13 @@ module.exports = { VaultIndex };
 const { MarkdownRenderer, Component, Notice, normalizePath, stringifyYaml } = require('obsidian');
 const { VaultIndex } = require('./index');
 const { newState, isoDate, fileName, taskFromLine, leaf, get } = require('./model');
-const { h, put, replace, button, row, stack, muted, title, icon, iconButton, field, input, select, check } = require('./ui');
+const { h, put, replace, button, row, stack, muted, title, icon, iconButton, field, input, select, check, formHeader } = require('./ui');
 
 const { routes: moduleRoutes } = require('./module-settings');
 const VIEW = 'chartroom-workspace-view';
 const NAV = [
-  ['', [['Home', 'house'], ['Write', 'pen-line'], ['Tasks', 'check']]],
-  ['Organise', [['Inbox', 'inbox'], ['Projects', 'folders'], ['Journal', 'book-open'], ['Brain', 'brain'], ['Tracker', 'list-checks']]],
+  ['', [['Home', 'house'], ['WhizLab', 'briefcase-business'], ['Write', 'pen-line'], ['Tasks', 'check']]],
+  ['Organise', [['Inbox', 'inbox'], ['Projects', 'folders'], ['Journal', 'book-open'], ['Brain', 'brain'], ['Siraj', 'library-big'], ['Tracker', 'list-checks'], ['Habits', 'circle-check']]],
   ['Look back', [['Garden', 'lightbulb'], ['Timeline', 'history'], ['Review', 'calendar-check'], ['Future me', 'clock']]],
   ['More', [['Maintenance', 'wrench'], ['Manual', 'book-open']]]
 ];
@@ -619,7 +621,8 @@ class ChartroomView {
   getDisplayText() { return 'WhizOS'; }
   getIcon() { return 'layout-dashboard'; }
   usesLiveNotes() {
-    return ['Home', 'Brain', 'Tracker', 'Garden', 'Journal', 'Review', 'Future me'].includes(this.route);
+    return ['Home', 'Brain', 'Siraj', 'Tracker', 'Garden', 'Journal', 'Review', 'Future me'].includes(this.route) ||
+      (this.route === 'WhizLab' && this.context.workPage === 'portfolio');
   }
   get app() { return this.usesLiveNotes() ? this.plugin.getLiveNotes().app : this.plugin.app; }
   get data() { return this.usesLiveNotes() ? this.plugin.getLiveNotes().data : this.plugin.data; }
@@ -703,11 +706,13 @@ class ChartroomView {
     const railScroll = this.root.querySelector('.cr-rail')?.scrollTop ?? 0;
     const rail = this.makeRail();
     this.page = h('main', { class: 'cr-page', 'aria-label': this.route, 'data-route': this.route });
+    rail.inert = this.page.inert = Boolean(this.modal);
     replace(this.root, rail, this.page, this.modal ?? h('span', { hidden: true }));
     rail.scrollTop = railScroll;
     const method = {
       Home: 'home', Capture: 'capturePage', Inbox: 'liveInboxPage', Write: 'liveWritePage', Tasks: 'liveTasksPage', Search: 'liveSearchPage',
-      Timeline: 'timelinePage', Journal: 'journalPage', Tracker: 'trackerPage', Brain: 'brainPage', Projects: 'projectsPage', System: 'systemPage', Garden: 'garden', Review: 'review',
+      WhizLab: ({ portfolio: 'workPortfolioPage', inspiration: 'workInspirationPage' })[this.context.workPage] ?? 'liveTasksPage',
+      Timeline: 'timelinePage', Journal: 'journalPage', Siraj: 'sirajPage', Tracker: 'trackerPage', Habits: 'habitsPage', Brain: 'brainPage', Projects: 'projectsPage', System: 'systemPage', Garden: 'garden', Review: 'review',
       'Future me': 'future', Assistant: 'chatPage', Chat: 'chatPage', Manual: 'manualPage', Maintenance: 'maintenancePage'
     }[this.route];
     try {
@@ -718,6 +723,7 @@ class ChartroomView {
         button('Try again', () => this.render()));
     }
     this.page.scrollTop = scroll;
+    if (method === 'workInspirationPage') this.page.inspirationRestore = { focusId, scroll };
     if (focusId) Array.from(this.root.querySelectorAll('[data-cr-focus]'))
       .find(node => node.dataset.crFocus === focusId)?.focus({ preventScroll: true });
   }
@@ -812,16 +818,20 @@ class ChartroomView {
     return rail;
   }
 
-  modalForm(heading, fields, label, handler, description = '', secondarySubmit = null) {
+  modalForm(heading, fields, label, handler, { description = '', glyph = 'file-text', tone, secondarySubmit = null } = {}) {
+    const previous = this.modal ? this.modalPrevious : this.root.ownerDocument.activeElement;
     this.closeModal(false);
-    const previous = this.root.ownerDocument.activeElement;
     const backdrop = h('div', 'cr-overlay');
-    const dialog = h('form', { class: 'cr-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': heading });
+    const dialog = h('form', { class: 'cr-dialog cr-form-popup', role: 'dialog', 'aria-modal': 'true', 'aria-label': heading });
+    if (tone) dialog.classList.add('cr-tone-' + tone);
     const submit = h('button', { type: 'submit', class: 'cr-button cr-primary' }, label);
     const message = h('div', { class: 'cr-form-error', role: 'alert' });
-    put(dialog, row(h('h2', {}, heading), h('span', 'cr-spacer'), iconButton('x', 'Close', () => this.closeModal())),
-      description && h('p', 'cr-muted', description), fields, message,
-      h('div', 'cr-dialog-actions', button('Cancel', () => this.closeModal()), submit, secondarySubmit));
+    const cancel = () => { if (!submit.disabled) this.closeModal(); };
+    const body = h('div', 'cr-form-body', fields);
+    put(dialog, formHeader(heading, glyph, cancel, description),
+      body.childElementCount > 0 && body,
+      h('footer', 'cr-form-footer', message, h('div', 'cr-form-actions',
+        label !== 'Done' && button('Cancel', cancel), submit, secondarySubmit)));
     dialog.addEventListener('submit', async event => {
       event.preventDefault();
       if (submit.disabled) return;
@@ -838,11 +848,16 @@ class ChartroomView {
         if (secondarySubmit) secondarySubmit.disabled = false;
       }
     });
-    backdrop.addEventListener('click', event => { if (event.target === backdrop && !submit.disabled) this.closeModal(); });
+    backdrop.addEventListener('click', event => { if (event.target === backdrop) cancel(); });
     dialog.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && !submit.disabled) this.closeModal();
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        event.preventDefault();
+        event.stopPropagation();
+        cancel();
+      }
       if (event.key !== 'Tab') return;
-      const nodes = [...dialog.querySelectorAll('button:not(:disabled), input:not(:disabled), select, textarea, [tabindex="0"]')].filter(node => node.offsetParent);
+      const nodes = [...dialog.querySelectorAll('button, input, select, textarea, summary, a[href], [tabindex]')]
+        .filter(node => node.tabIndex >= 0 && !node.matches(':disabled') && node.getClientRects().length);
       const edge = event.shiftKey ? nodes[0] : nodes.at(-1);
       if (event.target === edge) {
         event.preventDefault();
@@ -851,17 +866,21 @@ class ChartroomView {
     });
     this.modal = backdrop;
     this.modalPrevious = previous;
+    for (const element of this.root.children) element.inert = true;
     put(backdrop, dialog);
     put(this.root, backdrop);
-    (dialog.querySelector('input, select, textarea') ?? submit).focus();
+    const firstField = [...body.querySelectorAll('input, select, textarea')]
+      .find(node => !node.matches(':disabled') && node.getClientRects().length);
+    (firstField ?? submit).focus({ preventScroll: true });
   }
 
   closeModal(update = true) {
     if (!this.modal) return;
     this.modal.remove();
     this.modal = null;
+    for (const element of this.root.children) element.inert = false;
     if (update && this.refreshPending) this.render();
-    else if (update) this.modalPrevious?.focus?.();
+    if (update) this.modalPrevious?.focus?.({ preventScroll: true });
   }
 
   save() {
@@ -978,7 +997,7 @@ class ChartroomView {
     const props = Object.entries(this.p).map(([key, value]) => [key, field(key, input(value, { required: true }))]);
     const panels = Object.entries(this.data.panels).map(([key, value]) => [key, ...check(key, value)]);
     const disclosure = h('details', 'cr-settings-fold', h('summary', {}, 'Property names'), h('div', 'cr-grid cr-two', props.map(item => item[1])));
-    this.modalForm('Customize Chartroom', stack(inputs.map(item => item[1]), field('Capture destination', dest),
+    this.modalForm('Customize Chartroom', stack(h('div', 'cr-form-grid', inputs.map(item => item[1])), field('Capture destination', dest),
       disclosure, h('details', 'cr-settings-fold', h('summary', {}, 'Home panels'), panels.map(item => item[1]))), 'Save settings', async () => {
       const indexKey = () => JSON.stringify([this.data.scope, this.data.exclude, this.data.inboxPath]);
       const old = indexKey();
@@ -1007,7 +1026,9 @@ Object.assign(ChartroomView.prototype,
 const live = require('./live-pages');
 Object.assign(ChartroomView.prototype, {
   liveInboxPage: live.inboxPage, liveWritePage: live.writePage, liveSearchPage: live.searchPage, liveTasksPage: require('./live-tasks').liveTasksPage,
-  timelinePage: require('./timeline').timelinePage, trackerPage: require('./tracker').trackerPage, brainPage: require('./brain').brainPage, journalPage: require('./journal').journalPage, projectsPage: require('./projects').projectsPage
+  workPortfolioPage: require('./work-portfolio').workPortfolioPage,
+  workInspirationPage: require('./work-inspiration').workInspirationPage,
+  timelinePage: require('./timeline').timelinePage, habitsPage: require('./habits').habitsPage, trackerPage: require('./tracker').trackerPage, sirajPage: require('./siraj').sirajPage, brainPage: require('./brain').brainPage, journalPage: require('./journal').journalPage, projectsPage: require('./projects').projectsPage
 });
 module.exports = { ChartroomView, VaultIndex, newState };
 
@@ -1106,7 +1127,7 @@ function newState(saved = {}) {
     panels: { rhythm: true, letters: true, next: true, outcomes: true, calendar: true },
     letters: [], decisions: [], lessons: [], drafts: [], recall: [],
     activity: [], outcomes: {}, hidden: {}, seen: {}, learned: [], assistant: {}, maturity: { links: 2, claim: true, summary: true, category: true },
-    gardenDays: 30
+    gardenFolders: ["200 Brain"], gardenDays: 30
   };
   const state = { ...structuredClone(defaults), ...saved };
   for (const key of ['properties', 'goals', 'panels', 'maturity']) {
@@ -1180,7 +1201,7 @@ module.exports = { isoDate, parseDay, shift, shiftMonth, distance, weekStart, we
 
 },
 "./personal": function(module, exports, require) {
-const { revisitCandidates } = require('./garden-revisit');
+const { revisitCandidates, gardenSource } = require('./garden-revisit');
 const { values, get, normalize, uid, parseDay, shift, shiftMonth, displayDate, relative } = require('./model');
 const { h, put, row, stack, icon, button, muted, title, chip, empty, section, segments, input, textarea, field, check } = require('./ui');
 
@@ -1286,9 +1307,10 @@ module.exports = {
 
   maturityRows() {
     const settings = this.data.maturity;
+    const included = gardenSource(this);
     const isHelper = helperExclusion(this.plugin.plugin);
     return this.index.all().flatMap(record => {
-      if (this.usesLiveNotes() && isHelper(record.path)) return [];
+      if (!included(record.path) || (this.usesLiveNotes() && isHelper(record.path))) return [];
       const type = values(get(record, this.p.type));
       if (type.some(value => ['person', 'people', 'prompt', 'weekly review'].includes(normalize(value)))) return [];
       if (this.data.seen['maturity:' + record.path] > this.today) return [];
@@ -1328,7 +1350,8 @@ module.exports = {
     segments(['Revisit', 'Recall', 'Maturity'], state.mode, mode => { state.mode = mode; this.render(); }));
     if (state.mode === 'Maturity') { put(this.page, this.maturityPanel(true)); return; }
     if (state.mode === 'Recall') {
-      const cards = this.data.recall.filter(card => !isHelper(card.path) && card.when <= this.today).sort((a, b) => a.when.localeCompare(b.when));
+      const included = gardenSource(this);
+      const cards = this.data.recall.filter(card => (!card.path || included(card.path)) && !isHelper(card.path) && card.when <= this.today).sort((a, b) => a.when.localeCompare(b.when));
       put(this.page, section('Recall cards', 'brain', 'teal', stack(cards.length ? cards.slice(0, 6).map(card => h('div', 'cr-recall',
         h('h3', {}, card.question), state.reveal === card.id ? stack(h('p', {}, card.answer), row([['Again tomorrow', 1], ['In a week', 7], ['In a month', 30]]
           .map(([name, days]) => button(name, () => this.run(async () => {
@@ -1476,7 +1499,7 @@ module.exports = {
     const inbox = this.moduleEnabled('inbox') ? liveInbox(this.plugin.plugin) : [];
     const tasks = taskNotes(this.plugin.plugin);
     const arrived = (this.moduleEnabled('future') ? this.plugin.getLiveNotes().data.letters : []).filter(letter => letter.when <= isoDate() && letter.status !== 'kept');
-    const quick = this.moduleEnabled('inbox') && button('Capture a thought or a task', () => this.plugin.plugin.openCapture(), { icon: 'plus', kind: 'capture' });
+    const quick = this.moduleEnabled('inbox') && button('Capture a thought, or a task: call Sam ~15m @fri', () => this.plugin.plugin.openCapture(), { icon: 'plus', kind: 'capture' });
     const header = title(displayDate(now, { weekday: 'long' }) + ', ' + displayDate(now, { day: 'numeric', month: 'long' }),
       'Week ' + weekNumber(now) + (this.moduleEnabled('inbox') ? ' · ' + inbox.length + ' in the inbox' : ''), quick);
     header.classList.add('cr-home-heading');
@@ -1506,18 +1529,13 @@ module.exports = {
   dayClose() {
     const day = this.today;
     const prior = this.data.activity.find(item => item.kind === 'close' && item.date === day);
-    const prompts = [['words', 'Words written'], ['minutes', 'Minutes read'], ['pomodoro', 'Pomodoros']];
-    const inputs = prompts.map(([key, label]) => [key, label,
-      input(prior?.entries?.[key] ?? '', { type: 'number', min: 0, max: 99999 })]);
     const note = textarea(prior?.text ?? '', { rows: 4, placeholder: 'What would you like to remember?' });
-    this.modalForm('Close the day', stack(inputs.map(([, label, control]) => field(label, control)), field('A line about today', note)),
+    this.modalForm('Close the day', field('A line about today', note),
       'Save reflection', async () => {
-        const entries = Object.fromEntries(inputs.filter(([, , control]) => control.value !== '').map(([key, , control]) => [key, Number(control.value)]));
-        this.data.activity = this.data.activity.filter(item => item.id !== 'close-' + day && item.origin !== 'close-' + day);
-        this.data.activity.push({ id: 'close-' + day, kind: 'close', date: day, text: note.value, entries },
-          ...Object.entries(entries).map(([kind, value]) => ({ id: uid(), kind, date: day, value, origin: 'close-' + day })));
+        if (prior) prior.text = note.value;
+        else this.data.activity.push({ id: 'close-' + day, kind: 'close', date: day, text: note.value });
         await this.changed();
-      });
+      }, { glyph: 'moon' });
   },
 
   outcomes(week) {
@@ -1665,7 +1683,7 @@ module.exports = {
   },
 
   confirmRemove(heading, action, description = '') {
-    this.modalForm(heading, [], 'Remove', action, description);
+    this.modalForm(heading, [], 'Remove', action, { description, glyph: 'trash-2' });
   }
 };
 
@@ -1718,7 +1736,12 @@ const chip = (text, tone = '') => h('span', 'cr-chip ' + (tone ? 'cr-tone-' + to
 const empty = text => h('p', 'cr-empty', text);
 const title = (name, description, ...actions) => h('header', 'cr-page-heading',
   h('div', {}, description && h('div', 'cr-muted', description), h('h1', {}, name)), row(...actions));
-const iconButton = (glyph, label, fn) => h('button', { type: 'button', title: label, 'aria-label': label, class: 'cr-button cr-icon-button', onclick: fn }, icon(glyph));
+const iconButton = (glyph, label, fn, kind = '') => h('button', { type: 'button', title: label, 'aria-label': label,
+  class: 'cr-button cr-icon-button' + (kind ? ' cr-' + kind : ''), onclick: fn }, icon(glyph));
+const formHeader = (heading, glyph, close, description = '') => h('header', 'cr-form-header',
+  h('span', 'cr-form-mark', icon(glyph)),
+  h('div', 'cr-form-heading', h('h2', {}, heading), description && h('p', 'cr-muted', description)),
+  iconButton('x', 'Close', close, 'form-close'));
 const section = (heading, glyph, tone, content, options = {}) => {
   const bar = h('div', 'cr-section-head', icon(glyph), h('strong', {}, heading), options.subtitle && h('span', 'cr-subtitle', options.subtitle),
     h('div', 'cr-spacer'), options.action);
@@ -1737,8 +1760,9 @@ const section = (heading, glyph, tone, content, options = {}) => {
   return panel;
 };
 
-function field(label, input, hint = '') {
-  return h('label', 'cr-field', h('span', {}, label), input, hint && h('small', 'cr-muted', hint));
+function field(label, input, hint = '', glyph = '') {
+  return h('label', glyph ? 'cr-field cr-form-field-with-icon' : 'cr-field',
+    h('span', {}, label), glyph && icon(glyph), input, hint && h('small', 'cr-muted', hint));
 }
 
 function input(value = '', options = {}) {
@@ -1783,9 +1807,9 @@ const table = (headers, rows) => h('div', 'cr-table-wrap', h('table', 'cr-table'
   h('thead', {}, h('tr', {}, headers.map(cell => h('th', { scope: 'col' }, cell)))),
   h('tbody', {}, rows.map(cells => h('tr', {}, cells.map(cell => h('td', {}, cell)))))));
 
-function menu(label, options, glyph = 'chevron-down') {
+function iconMenu(glyph, label, options) {
   const details = h('details', 'cr-menu');
-  details.append(h('summary', 'cr-button', label, icon(glyph)),
+  details.append(h('summary', { class: 'cr-button cr-icon-button', title: label, 'aria-label': label }, icon(glyph)),
     h('div', 'cr-menu-popup', options.map(([name, fn, hint]) =>
       name === '-' ? h('hr') : button(row(h('span', {}, name), h('span', 'cr-spacer'), hint && muted(hint)), () => {
         details.open = false;
@@ -1817,8 +1841,8 @@ function ring(label, current, total, tone, glyph) {
     h('span', 'cr-ring-copy', h('b', {}, String(current)), ' / ' + total + ' ' + label));
 }
 
-module.exports = { h, put, replace, icon, button, row, stack, muted, chip, empty, title, iconButton, section,
-  field, input, textarea, select, segments, metric, check, table, menu, filterable, ring };
+module.exports = { h, put, replace, icon, button, row, stack, muted, chip, empty, title, iconButton, section, formHeader,
+  field, input, textarea, select, segments, metric, check, table, iconMenu, filterable, ring };
 
 },
 "./fixture": function(module, exports, require) {
@@ -1829,7 +1853,7 @@ const { Notice } = require("obsidian");
 const { h } = require("./ui");
 
 const optionalModules = {
-  inbox: "Inbox", write: "Write", tasks: "Tasks", brain: "Brain", tracker: "Tracker", projects: "Projects",
+  inbox: "Inbox", write: "Write", whizlab: "WhizLab", tasks: "Tasks", brain: "Brain", siraj: "Siraj", tracker: "Tracker", habits: "Habits", projects: "Projects",
   timeline: "Timeline", garden: "Garden", review: "Review",
   future: "Future me", decisionLog: "Decision Log", assistant: "Assistant", manual: "Manual",
   maintenance: "Maintenance", helpers: "Assets", changelog: "Changelog", backup: "Backup Log",
@@ -1845,8 +1869,8 @@ const moduleParents = new Map(Object.entries(submodules).flatMap(([parent, child
   children.map(child => [child, parent])));
 
 const routes = {
-  Inbox: "inbox", Capture: "inbox", Write: "write", Tasks: "tasks",
-  Brain: "brain", Tracker: "tracker", Projects: "projects", Garden: "garden", Timeline: "timeline", Journal: "journal",
+  Inbox: "inbox", Capture: "inbox", Write: "write", WhizLab: "whizlab", Tasks: "tasks",
+  Brain: "brain", Siraj: "siraj", Tracker: "tracker", Habits: "habits", Projects: "projects", Garden: "garden", Timeline: "timeline", Journal: "journal",
   Review: "review", "Future me": "future", Assistant: "assistant",
   Chat: "assistant", System: "system", Manual: "manual", Maintenance: "maintenance"
 };
@@ -1860,13 +1884,13 @@ function moduleEnabled(plugin, id) {
   const parent = moduleParents.get(id);
   if (parent && !moduleEnabled(plugin, parent)) return false;
   const value = plugin.preferences.modules?.[id] ?? (id === "manual" ? plugin.preferences.modules?.learn : undefined);
-  return typeof value === "boolean" ? value : id !== "assistant";
+  return typeof value === "boolean" ? value : true;
 }
 
 function moduleSettings(plugin, container) {
   const groups = [
-    ["Quick access", ["write", "tasks"]],
-    ["Organise", ["inbox", "projects", "journal", "brain", "tracker"]],
+    ["Quick access", ["whizlab", "write", "tasks"]],
+    ["Organise", ["inbox", "projects", "journal", "brain", "siraj", "tracker", "habits"]],
     ["Look back", ["timeline", "garden", "review", "future", "dayClose"]],
     ["Tools", ["assistant"]],
     ["System", ["manual", "maintenance"]]
@@ -1936,114 +1960,247 @@ module.exports = { isOptionalModule, moduleEnabled, moduleSettings, routes };
 },
 "./live-tasks": function(module, exports, require) {
 const { Notice } = require("obsidian");
-const { h, put, replace, button, row, title, input, select, section, empty, chip } = require("./ui");
-const { isoDate, displayDate, parseDay, values, normalize } = require("./model");
+const { h, put, replace, button, row, muted, title, input, select, section, empty, chip, icon } = require("./ui");
+const { isoDate, displayDate, parseDay, shift, values, leaf } = require("./model");
 const { editTask, taskSources } = require("./task-editor");
-const { projectNames } = require("./project-index");
+const { openFile } = require("./live-pages");
+const { projectNames, projectReference } = require("./project-index");
 const { markdownFilesIn, sourceFolder } = require("./manual");
 const { taskCompleted, setTaskCompleted } = require("./task-completion");
+const { workNavigation } = require("./work-portfolio");
 
-const PAGE_SIZE = 75;
+const workPlanPath = "100 Projects/2001 Whizlab/Notes/Planning/WhizLab Work HQ Plan.md";
+const lower = value => String(value ?? "").trim().toLocaleLowerCase();
 
-function taskNotes(plugin) {
-  if (!plugin.moduleEnabled("tasks")) return [];
-  const { vault, metadataCache } = plugin.app;
-  const folder = taskSources.snap.path;
-  return [...markdownFilesIn(vault.getFolderByPath(folder))].map(file => {
-    const props = metadataCache.getFileCache(file)?.frontmatter ?? {};
-    const due = values(props.due)[0]?.slice(0, 10);
-    const updated = values(props.updated)[0]?.slice(0, 10);
-    return { file, folder, props, completed: taskCompleted(props),
-      due: parseDay(due) ? due : "", updated: parseDay(updated) ? updated : "" };
-  });
+function taskNotes(plugin, scope) {
+  const app = plugin.app;
+  const tasks = [];
+  for (const { path: folder, module } of Object.values(taskSources)) {
+    if (scope ? module !== scope : !plugin.moduleEnabled(module)) continue;
+    for (const file of markdownFilesIn(app.vault.getFolderByPath(folder))) {
+      const props = app.metadataCache.getFileCache(file)?.frontmatter ?? {};
+      const date = (values(props.due)[0] ?? "").slice(0, 10);
+      const updated = (values(props.updated)[0] ?? "").slice(0, 10);
+      tasks.push({ file, folder, props, completed: taskCompleted(props),
+        due: parseDay(date) ? date : "", updated: parseDay(updated) ? updated : "" });
+    }
+  }
+  return tasks;
 }
 
-function matchesStatus(task, status, today) {
+function matchesStatus(task, status, today, end) {
   if (status === "All") return true;
   if (status === "Completed") return task.completed;
   if (task.completed) return false;
-  return status !== "Overdue" || Boolean(task.due && task.due < today);
+  if (status === "Overdue") return Boolean(task.due && task.due < today);
+  if (status === "Due soon") return task.due >= today && task.due <= end;
+  if (status === "No due date") return !task.due;
+  return true;
 }
 
 function urgencyScore(value) {
   return value == null || value === "" || !Number.isFinite(Number(value)) ? Infinity : Number(value);
 }
 
+function urgencyChip(value, work) {
+  if (!work) return value != null && value !== "" ? chip("Urgency " + value, "ochre") : null;
+  const score = urgencyScore(value);
+  if (!Number.isFinite(score)) return null;
+  if (score <= 0) return chip("Critical", "berry");
+  if (score <= 2) return chip("High priority", "ochre");
+  if (score <= 3) return chip("Normal priority", "blue");
+  return chip("Low priority");
+}
+
 function liveTasksPage() {
   const plugin = this.plugin.plugin;
   const app = plugin.app;
+  const work = this.route === "WhizLab";
   const projectRoot = sourceFolder(plugin, "projects");
-  const state = this.filters.liveTasks ??= { status: "Open", query: "", limit: PAGE_SIZE };
-  const records = taskNotes(plugin);
+  const keys = work ? ["n3na3", "ghar"] : ["snap"];
+  const filterKey = work ? "whizLabTasks" : "liveTasks";
+  const state = this.filters[filterKey] ??= { status: "Open", query: "" };
+  state.limits ??= {};
+  const pageSize = work ? 12 : 75;
+  const records = taskNotes(plugin, work ? "whizlab" : "tasks");
   const today = isoDate();
-  const results = h("div");
-  const source = taskSources.snap;
+  const end = shift(today, 6);
+  const results = h("div", work ? "whizos-work-queues" : "");
+  const projects = new Map();
+  if (work) for (const task of records) {
+    task.projects = new Map();
+    const raw = task.props.project;
+    for (const value of Array.isArray(raw) ? raw : [raw]) {
+      const reference = projectReference(app, task.file, value, projectRoot);
+      if (!reference) continue;
+      const id = "project:" + lower(reference.resolved?.path ?? reference.target);
+      task.projects.set(id, reference.name);
+      projects.set(id, reference.name);
+    }
+  }
+  if (state.project && state.project !== "unassigned" && !projects.has(state.project)) state.project = "";
+  const statusOptions = work ? [["Open", "Open"], ["Overdue", "Overdue"], ["Due soon", "Due next 7 days"],
+    ["No due date", "No due date"], ["Completed", "Completed"], ["All", "All"]] : ["Open", "Overdue", "Completed", "All"];
   const filter = (key, value) => {
     state[key] = value;
-    state.limit = PAGE_SIZE;
+    state.limits = {};
     paint();
   };
-  const status = select(["Open", "Overdue", "Completed", "All"], state.status,
-    value => filter("status", value), "Task status");
-  const search = input(state.query, { type: "search", placeholder: "Search tasks",
-    "aria-label": "Search tasks", "data-cr-focus": "tasks-search" });
+  const status = select(statusOptions, state.status, value => filter("status", value), "Task status");
+  const search = input(state.query, { type: "search", placeholder: work ? "Task, project, or requester" : "Search tasks",
+    "aria-label": "Search tasks", "data-cr-focus": work ? "whizlab-search" : "tasks-search" });
   search.addEventListener("input", () => filter("query", search.value));
+  const source = work && select([["", "Both sources"], ...keys.map(key => [key, taskSources[key].label])],
+    state.source ?? "", value => filter("source", value), "Task source");
+  const project = work && select([["", "All projects"], ["unassigned", "Unassigned"],
+    ...[...projects].sort((a, b) => a[1].localeCompare(b[1]))],
+    state.project ?? "", value => filter("project", value), "Task project");
+  const sort = work && select([["due", "Due date"], ["urgency", "Urgency"], ["recent", "Recently updated"]],
+    state.sort ?? "due", value => filter("sort", value), "Sort tasks");
+  const count = work && h("p", { class: "whizos-work-result-count cr-muted", role: "status" });
+  const clear = work && button("Clear filters", () => {
+    Object.assign(state, { status: "Open", query: "", source: "", project: "", sort: "due", limits: {} });
+    status.value = "Open";
+    search.value = source.value = project.value = "";
+    sort.value = "due";
+    paint();
+    search.focus();
+  }, { kind: "text" });
+  const metrics = work ? [
+    ["Open", "Open", "list-todo", "blue"],
+    ["Overdue", "Overdue", "circle-alert", "berry"],
+    ["Due soon", "Due next 7 days", "calendar-days", "ochre"],
+    ["No due date", "No due date", "calendar-x", "green"]
+  ].map(([key, label, glyph, tone]) => {
+    const number = h("strong");
+    const control = button([icon(glyph), number, h("span", {}, label)], () => {
+      status.value = key;
+      filter("status", key);
+    }, { kind: "work-metric cr-tone-" + tone, pressed: key === state.status });
+    return { key, control, number };
+  }) : [];
+  const plan = work && app.vault.getFileByPath(workPlanPath);
+  const newTask = key => button(work ? "New " + taskSources[key].label + " task" : "New task",
+    () => plugin.openCapture(false, key), { icon: "plus", kind: "primary" });
 
   const taskRow = task => {
     const { file, props, completed, due } = task;
-    const name = file.basename;
-    const completion = button(completed ? "Reopen" : "Mark complete", async () => {
+    const name = file.basename ?? leaf(file.path);
+    const completion = button(completed ? "Reopen" : work ? null : "Mark complete", async () => {
       completion.disabled = true;
+      const queue = work ? completion.closest("[data-task-source]") : null;
+      const key = queue?.dataset.taskSource;
+      const oldRows = queue?.querySelectorAll(".whizos-work-task") ?? [];
+      const position = Array.from(oldRows).indexOf(completion.closest(".whizos-work-task"));
       try {
         await setTaskCompleted(app, file, !completed, today);
         task.completed = !completed;
-        if (results.isConnected) paint();
+        if (!results.isConnected) return;
+        paint();
+        if (key) {
+          const widget = results.querySelector('[data-task-source="' + key + '"]');
+          const actions = widget?.querySelectorAll(".cr-work-complete") ?? [];
+          const target = actions[Math.min(position, actions.length - 1)] ?? widget?.querySelector(".cr-section-head button") ?? search;
+          target.focus({ preventScroll: true });
+        }
       } catch (error) {
         completion.disabled = false;
         new Notice(error.message);
       }
-    }, { icon: completed ? "rotate-ccw" : "check", kind: completed ? "text" : "" });
+    }, { icon: completed ? "rotate-ccw" : "check", kind: work ? "work-complete" : completed ? "text" : "",
+      title: work ? (completed ? "Reopen" : "Mark complete") : undefined });
     completion.setAttribute("aria-label", completed ? "Reopen " + name : "Mark " + name + " complete");
-    const open = button(name, () => void editTask(this, file), { kind: "text" });
-    const projects = projectNames(app, file, props.project, projectRoot);
-    const urgency = props.urgency == null || props.urgency === "" ? null : chip("Urgency " + props.urgency, "ochre");
-    const date = due ? chip(displayDate(due), !completed && due < today ? "berry" : "ochre") : null;
-    return h("div", "cr-line", h("div", "cr-line-main", open, row(projects.map(project => chip(project, "blue")))),
-      urgency, date, completion);
+    const ticket = work && name.match(/^(\d+)\s*[-–—]\s*(\S.*)$/);
+    const label = ticket ? ticket[2] : name;
+    const open = button(label, () => void editTask(this, file), { kind: "text" });
+    if (ticket) open.setAttribute("aria-label", name);
+    const names = work ? [...new Set(task.projects.values())] : projectNames(app, file, props.project, projectRoot);
+    const people = values(props.person).map(value => value.split("/").at(-1).replace(/\.md$/i, ""));
+    const statuses = work ? values(props.status).filter(value => !["open", "done"].includes(lower(value))) : [];
+    const urgency = urgencyChip(props.urgency, work);
+    const date = due ? chip(work && !completed && due === today ? "Due today" : displayDate(due),
+      !completed && due < today ? "berry" : "ochre") : null;
+    if (!work) return h("div", "cr-line", h("div", "cr-line-main", open,
+      row(names.map(name => chip(name, "blue")), people.map(value => chip(value)))), urgency, date, completion);
+    return h("div", "cr-line whizos-work-task",
+      h("div", "cr-line-main", h("div", "whizos-work-task-title",
+        ticket && h("span", "whizos-work-ticket", "#" + ticket[1]), open),
+      h("div", "whizos-work-task-details",
+        names.map(name => h("span", "whizos-work-task-project", icon("folder"), h("span", {}, name))),
+        people.length ? muted("Requested by " + people.join(", ")) : null,
+        statuses.map(value => chip(value)), urgency)),
+      h("div", "whizos-work-task-action", date, completion));
   };
 
   function paint() {
-    const terms = normalize(state.query).split(/\s+/).filter(Boolean);
+    const byDate = (a, b) => (a.due || "9999").localeCompare(b.due || "9999");
+    const byUrgency = (a, b) => urgencyScore(a.props.urgency) - urgencyScore(b.props.urgency);
+    const byRecent = (a, b) => (b.file.stat.mtime || 0) - (a.file.stat.mtime || 0);
+    const terms = lower(state.query).split(/\s+/).filter(Boolean);
     const tasks = records.filter(task => {
-      if (!matchesStatus(task, state.status, today)) return false;
+      if (!matchesStatus(task, state.status, today, end)) return false;
+      if (work && state.source && task.folder !== taskSources[state.source]?.path) return false;
+      if (work && state.project === "unassigned" && task.projects.size) return false;
+      if (work && state.project && state.project !== "unassigned" && !task.projects.has(state.project)) return false;
       if (!terms.length) return true;
-      const text = task.searchText ??= normalize([task.file.basename, task.folder, ...values(task.props.project),
-        ...values(task.props.status)].join(" "));
+      const text = task.searchText ??= lower([task.file.basename, task.folder, ...values(task.props.project), ...values(task.props.person),
+        ...values(task.props.status), ...(task.projects?.values() ?? [])].join(" "));
       return terms.every(term => text.includes(term));
-    }).sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999")
-      || urgencyScore(a.props.urgency) - urgencyScore(b.props.urgency)
-      || (b.file.stat.mtime || 0) - (a.file.stat.mtime || 0) || a.file.path.localeCompare(b.file.path));
-    const more = tasks.length > state.limit && button("Show more", () => {
-      const previousLimit = state.limit;
-      state.limit += PAGE_SIZE;
-      paint();
-      results.querySelectorAll(".cr-line-main > button")[previousLimit]?.focus();
-    });
-    replace(results, section(source.label, source.icon, source.tone,
-      tasks.length ? [...tasks.slice(0, state.limit).map(taskRow), more] :
-        empty(records.length ? "No tasks match these filters." : "No tasks yet."),
-      { subtitle: tasks.length + (tasks.length === 1 ? " task" : " tasks") }));
+    }).sort((a, b) => (work && state.sort === "recent" ? byRecent(a, b) : 0)
+      || (work && state.sort === "urgency" ? byUrgency(a, b) : 0)
+      || byDate(a, b) || byUrgency(a, b) || byRecent(a, b) || a.file.path.localeCompare(b.file.path));
+
+    if (work) {
+      count.textContent = tasks.length + (tasks.length === 1 ? " matching task" : " matching tasks");
+      clear.hidden = state.status === "Open" && !state.query && !state.source && !state.project && (!state.sort || state.sort === "due");
+      for (const { key, control, number } of metrics) {
+        number.textContent = String(records.filter(task => matchesStatus(task, key, today, end)).length);
+        control.setAttribute("aria-pressed", String(key === state.status));
+      }
+    }
+    replace(results, keys.filter(key => !work || !state.source || state.source === key).map(key => {
+      const source = taskSources[key];
+      const matches = tasks.filter(task => task.folder === source.path);
+      const limit = state.limits[key] ?? pageSize;
+      const more = matches.length > limit && button("Show more", () => {
+        state.limits[key] = limit + pageSize;
+        paint();
+        results.querySelectorAll('[data-task-source="' + key + '"] .cr-line-main > button, [data-task-source="' + key + '"] .whizos-work-task-title > button')[limit]?.focus();
+      });
+      const widget = section(source.label, source.icon, source.tone,
+        matches.length ? [...matches.slice(0, limit).map(taskRow), more && h("div", "whizos-work-more", more)] :
+          empty(records.some(task => task.folder === source.path) ? "No tasks match these filters." : "No " + source.label + " tasks yet."),
+        { subtitle: matches.length + (matches.length === 1 ? " task" : " tasks"), action: work && newTask(key) });
+      widget.dataset.taskSource = key;
+      if (work) {
+        const heading = widget.querySelector(".cr-section-head > strong");
+        heading.replaceWith(h("h2", { id: "whizlab-heading-" + key }, heading.textContent));
+        widget.setAttribute("aria-label", source.label + " tasks");
+      }
+      return widget;
+    }));
   }
 
-  const create = button("New task", () => plugin.openCapture(false, "snap"), { icon: "plus", kind: "primary" });
-  put(this.page, title("Tasks", null, create), row(status, search), results);
+  if (work) {
+    this.page.classList.add("whizos-work-hq");
+    put(this.page, title("WhizLab", null,
+      plan && button("Work HQ plan", () => openFile(app, plan), { kind: "text", icon: "file-text" })),
+      workNavigation(this, "tasks"),
+      h("div", { class: "whizos-work-metrics", role: "group", "aria-label": "Workload filters" }, metrics.map(item => item.control)),
+      h("div", "whizos-work-toolbar",
+        h("div", "whizos-work-controls", ...[[search, "Search"], [status, "Status"], [source, "Source"], [project, "Project"], [sort, "Sort"]]
+          .map(([control, name]) => h("label", "cr-field", h("span", {}, name), control))),
+        h("div", "whizos-work-filter-status", count, clear)),
+      results);
+  } else {
+    put(this.page, title("Tasks", "Personal and quick tasks from Snap", newTask("snap")), row(status, search), results);
+  }
   paint();
 }
 
 module.exports = { liveTasksPage, taskNotes };
 
 },
-
 "./project-markdown": function(module, exports, require) {
 function projectMarkdown(raw) {
   const markdown = raw.replace(/^\uFEFF?---[ \t]*\r?\n(?:[^\r\n]*\r?\n)*?---[ \t]*(?:\r?\n|$)/, "")
@@ -2059,19 +2216,611 @@ function summaryExcerpt(markdown) {
 module.exports = { projectMarkdown, summaryExcerpt };
 
 },
+"./work-portfolio": function(module, exports, require) {
+const { h, put, replace, button, chip, empty, field, icon, iconButton, input, muted, section, segments, select, table, title } = require("./ui");
+const { normalize } = require("./model");
+const { projectMarkdown, summaryExcerpt } = require("./project-markdown");
+const { openFile } = require("./live-pages");
+const { projectIndex, readProjectStatus, writeProjectStatus } = require("./project-index");
+const { updateProjectDetails, newProject, projectFilesButton } = require("./project-storage");
+
+const portfolioFolder = "100 Projects/2001 Whizlab/Portfolio";
+const statuses = [["Not Started", "neutral"], ["On Progress", "blue"], ["Archived", "ochre"]];
+const legacyIdentityFields = [["project_name", "Project name"], ["project_id", "Project ID"]];
+const propertyFields = [
+  ["status", "Status", "status"],
+  ["industry", "Industry"], ["year", "Year"], ["url", "Project URL"]
+];
+const filterFields = [["year", "Year", "All years"], ["industry", "Industry", "All industries"],
+  ["status", "Status", "All statuses"]];
+const activeStatusFilter = "Active";
+const portfolioSorts = [["number", "Project number"], ["name", "Project name"]];
+const projectNumberOrder = new Intl.Collator(undefined, { numeric: true });
+const propertyKey = value => normalize(value).replace(/[^a-z0-9]/g, "");
+const isImage = file => /^(png|jpe?g|webp|gif|avif|bmp|svg)$/i.test(file.extension);
+
+function projectRecord(app, file, entry) {
+  const props = app.metadataCache.getFileCache(file)?.frontmatter ?? {};
+  const keys = new Map(Object.keys(props).map(key => [propertyKey(key), key]));
+  const sourceKey = key => keys.get(propertyKey(key)) ?? key;
+  const read = key => {
+    const value = props[sourceKey(key)];
+    return Array.isArray(value) ? value.filter(item => item != null).join(", ") : String(value ?? "").trim();
+  };
+  const fields = entry ? [legacyIdentityFields[0], ...propertyFields] : [...legacyIdentityFields, ...propertyFields];
+  const data = Object.fromEntries(fields.map(([key]) => [key, read(key)]));
+  if (entry) data.project_name = entry.name;
+  data.status = readProjectStatus(props);
+  const screenshots = [];
+  const imagesPath = entry?.imagesPath ?? file.parent?.path + "/Images";
+  const root = app.vault.getFolderByPath(imagesPath);
+  const pending = root ? [...root.children] : [];
+  while (pending.length) {
+    const child = pending.pop();
+    if (Array.isArray(child.children)) pending.push(...child.children);
+    else if (isImage(child)) screenshots.push(child);
+  }
+  screenshots.sort((a, b) => projectNumberOrder.compare(a.path, b.path));
+  const name = entry ? entry.name : data.project_name || file.basename;
+  const id = entry ? entry.id : data.project_id;
+  return { file, sourceKey, data, fields, entry, screenshots, name, id, summary: "" };
+}
+
+function openWorkPage(view, page, projectFile) {
+  view.go("WhizLab", page === "tasks" ? {} : { workPage: page, projectFile });
+  const heading = view.page.querySelector("h1");
+  if (heading) {
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }
+}
+
+function workNavigation(view, current) {
+  const controls = segments([["tasks", "Tasks", "check"], ["portfolio", "Portfolio", "folder-open"],
+    ["inspiration", "Inspiration", "images"]],
+    current, page => {
+      if (page !== current || view.context.projectFile) openWorkPage(view, page);
+    });
+  return h("nav", { class: "whizos-work-navigation", "aria-label": "WhizLab sections" }, controls);
+}
+
+function editProjectProperties(view, project) {
+  const controls = [];
+  const fields = project.fields.map(([key, label, type]) => {
+    const value = project.data[key];
+    const control = type === "status"
+      ? select([["", "Select status"], ...statuses.map(([status]) => status)], value)
+      : input(value, { placeholder: key === "project_name" ? project.file.basename : undefined });
+    controls.push({ key: type === "status" ? "status" : project.sourceKey(key), control, type, initial: control.value });
+    return field(label, control, project.entry && key === "project_name"
+      ? "Renames the project note and matching folders and updates links."
+      : type === "status" && project.entry
+        ? "Choose an active status to restore an archived project. Files move only when archive folders are configured." : undefined);
+  });
+  view.modalForm("Edit project details", h("div", "cr-form-grid", fields), "Save details", async () => {
+    const edits = controls.filter(({ control, initial }) => control.value !== initial);
+    if (!edits.length) return;
+    const file = project.file;
+    if ((!project.entry && file.parent?.path !== portfolioFolder) || view.app.vault.getAbstractFileByPath(file.path) !== file) {
+      throw Error("This project moved or was removed. Reopen it from Portfolio.");
+    }
+    const values = Object.fromEntries(edits.map(({ key, control }) => [key, control.value.trim() || null]));
+    const statusEdit = edits.find(({ type }) => type === "status");
+    if (project.entry) {
+      const nameKey = project.sourceKey("project_name");
+      const name = Object.hasOwn(values, nameKey) ? values[nameKey] ?? "" : project.name;
+      delete values[nameKey];
+      const status = statusEdit && (statusEdit.initial === "Archived" || statusEdit.control.value === "Archived")
+        ? statusEdit.control.value || null : undefined;
+      if (status !== undefined) delete values[statusEdit.key];
+      await updateProjectDetails(view.plugin.plugin, project.entry, values, { name, status });
+      view.refreshPending = true;
+    } else {
+      await view.app.fileManager.processFrontMatter(file, props => {
+        for (const [key, value] of Object.entries(values)) {
+          if (key === "status") writeProjectStatus(props, value);
+          else Object.defineProperty(props, key, { value, enumerable: true, writable: true, configurable: true });
+        }
+      });
+    }
+  });
+}
+
+function projectStatus(value) {
+  const status = statuses.find(([label]) => value === label);
+  return status && chip(status[0], status[1]);
+}
+
+function projectPanel(heading, glyph, tone, contents, className, options) {
+  const panel = section(heading, glyph, tone, contents, options);
+  panel.classList.add(className);
+  panel.querySelector(".cr-section-head > strong").replaceWith(h("h2", {}, heading));
+  return panel;
+}
+
+function projectFacts(data) {
+  return h("dl", "whizos-portfolio-properties", [
+    ["activity", "Status", projectStatus(data.status), "Unassigned"],
+    ["briefcase", "Industry", data.industry],
+    ["calendar", "Year", data.year],
+    ["link-2", "Project URL", externalUrl(data.url)]
+  ].map(([glyph, label, value, fallback]) =>
+    h("div", {}, h("dt", {}, icon(glyph), label), h("dd", {}, value || muted(fallback ?? "—")))));
+}
+
+function externalUrl(value) {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:" || url.protocol === "http:") {
+      return h("a", { href: url.href, target: "_blank", rel: "noopener noreferrer" }, value, icon("external-link"));
+    }
+  } catch { /* Keep non-URL project references readable. */ }
+  return value;
+}
+
+const captureName = file => file.name.replace(/\.[^.]+$/, "");
+
+function projectGallery(app, { screenshots }) {
+  const gallery = h("div", "whizos-portfolio-gallery");
+  const count = h("span", { class: "cr-muted", role: "status" });
+  const preview = h("dialog", { class: "whizos-portfolio-preview", "aria-label": "Screenshot preview" });
+  const image = h("img", {});
+  const imageName = h("strong", { "aria-live": "polite" });
+  const position = h("span", "cr-muted");
+  let index = 0;
+  const previous = iconButton("chevron-left", "Previous screenshot", () => show(index - 1));
+  const next = iconButton("chevron-right", "Next screenshot", () => show(index + 1));
+  const close = iconButton("x", "Close preview", () => preview.close());
+  close.autofocus = true;
+  const original = button("Open file", () => {
+    const file = screenshots[index];
+    preview.close();
+    openFile(app, file);
+  }, { icon: "external-link" });
+  put(preview, h("header", {}, h("div", {}, imageName, position), original, close),
+    h("div", "whizos-portfolio-preview-image", image),
+    h("footer", {}, previous, next));
+  preview.addEventListener("keydown", event => {
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      show(index + (event.key === "ArrowLeft" ? -1 : 1));
+    }
+  });
+  preview.addEventListener("click", event => {
+    if (event.target === preview) {
+      const bounds = preview.getBoundingClientRect();
+      if (event.clientX < bounds.left || event.clientX > bounds.right ||
+          event.clientY < bounds.top || event.clientY > bounds.bottom) preview.close();
+    }
+  });
+
+  function show(target) {
+    index = (target + screenshots.length) % screenshots.length;
+    const file = screenshots[index];
+    image.src = app.vault.getResourcePath(file);
+    image.alt = captureName(file);
+    imageName.textContent = captureName(file);
+    position.textContent = (index + 1) + " of " + screenshots.length;
+    previous.hidden = next.hidden = screenshots.length < 2;
+  }
+
+  count.textContent = screenshots.length + (screenshots.length === 1 ? " screenshot" : " screenshots");
+  put(gallery, screenshots.length ? h("ul", "whizos-portfolio-thumbnails", screenshots.map((file, offset) =>
+    h("li", {}, h("button", {
+      class: "whizos-portfolio-thumbnail",
+      type: "button",
+      "aria-label": "Preview " + file.name,
+      title: file.name,
+      onclick: () => { show(offset); preview.showModal(); }
+    }, h("img", { src: app.vault.getResourcePath(file), alt: "", loading: "lazy", decoding: "async" }),
+    h("span", { class: "whizos-portfolio-zoom", "aria-hidden": "true" }, icon("maximize-2"))))))
+    : empty("No screenshots in the Images folder."), preview);
+  return { gallery, count };
+}
+
+function renderProject(view, project) {
+  const { file, data, name, id } = project;
+  const body = h("div", { class: "whizos-portfolio-body markdown-rendered", "aria-busy": "true" });
+  const back = button("All projects", () => openWorkPage(view, "portfolio"), { kind: "text", icon: "arrow-left" });
+  const edit = button("Edit details", () => editProjectProperties(view, project), { icon: "list", kind: "primary" });
+  edit.dataset.crFocus = "portfolio-edit";
+  const openNote = button("Open note", () => openFile(view.app, file), { icon: "file-text" });
+  const openFiles = projectFilesButton(view.plugin.plugin, project.entry?.path, data.status === "Archived");
+  const { gallery, count } = projectGallery(view.app, project);
+
+  put(view.page, h("div", "whizos-portfolio-navigation", workNavigation(view, "portfolio"), back),
+    title(name, id || null, openNote, openFiles, edit),
+    h("div", "whizos-portfolio-widgets",
+      projectPanel("Project summary", "align-left", "blue", body, "whizos-portfolio-summary"),
+      projectPanel("Project details", "briefcase", "blue", projectFacts(data), "whizos-portfolio-facts"),
+      projectPanel("Screenshots", "images", "blue", gallery, "whizos-portfolio-screens", { subtitle: count })));
+
+  void view.app.vault.cachedRead(file).then(async raw => {
+    if (!body.isConnected) return;
+    const markdown = projectMarkdown(raw);
+    if (markdown) await view.markdown(markdown, body, file.path);
+    else replace(body, empty("No summary added. Edit the project note to add one."));
+  }).catch(() => {
+    if (body.isConnected) replace(body, empty("Could not load the project summary."));
+  }).finally(() => body.removeAttribute("aria-busy"));
+}
+
+function projectButton(view, project, content, kind) {
+  const link = button(content, () => openWorkPage(view, "portfolio", project.file), { kind });
+  link.dataset.crFocus = "portfolio-" + project.file.path;
+  return link;
+}
+
+function projectTable(view, projects) {
+  const results = table(["Project", "Year", "Industry", "Status", "Screenshots"], projects.map(project => {
+    const { data, id } = project;
+    return [
+      h("div", "whizos-portfolio-table-name", projectButton(view, project, project.name, "text"),
+        id && h("code", "cr-muted", id)),
+      data.year || muted("—"), data.industry || muted("—"), projectStatus(data.status) || muted("—"),
+      String(project.screenshots.length)
+    ];
+  }));
+  results.classList.add("whizos-portfolio-table");
+  results.setAttribute("aria-label", "Portfolio project table");
+  results.setAttribute("role", "region");
+  results.tabIndex = 0;
+  return results;
+}
+
+function projectCards(view, projects) {
+  return h("ul", { class: "cr-cards whizos-portfolio-cards", "aria-label": "Portfolio project cards" }, projects.map(project => {
+    const { data, name } = project;
+    const details = [data.year, data.industry].filter(Boolean).join(" · ");
+    const card = projectButton(view, project, [
+      h("span", "whizos-portfolio-card-title", h("strong", {}, name), icon("arrow-right")),
+      details && muted(details),
+      project.summary && h("span", "whizos-portfolio-card-summary", project.summary),
+      projectStatus(data.status)
+    ], "portfolio-card");
+    card.classList.add("cr-note-card");
+    return h("li", {}, card);
+  }));
+}
+
+function renderIndex(view, projects, missing) {
+  const state = view.filters.workPortfolio ??= { mode: "table", query: "", filters: {} };
+  state.sort ??= portfolioSorts[0][0];
+  const results = h("div", "whizos-portfolio-results");
+  const count = h("span", { class: "cr-muted", role: "status" });
+  const search = input(state.query, { type: "search", placeholder: "Find a project…" });
+  search.dataset.crFocus = "portfolio-search";
+  const modes = segments([["table", "Table", "table-2"], ["cards", "Cards", "layout-grid"]], state.mode, mode => {
+    state.mode = mode;
+    for (const [index, control] of Array.from(modes.querySelectorAll("button")).entries()) {
+      const active = index === (mode === "table" ? 0 : 1);
+      control.setAttribute("aria-pressed", String(active));
+      control.classList.toggle("cr-selected", active);
+    }
+    paint();
+  });
+  modes.setAttribute("role", "group");
+  modes.setAttribute("aria-label", "Portfolio view");
+  const sort = select(portfolioSorts, state.sort, value => {
+    state.sort = value;
+    paint();
+  }, "Sort by");
+  sort.dataset.crFocus = "portfolio-sort";
+  const filters = filterFields.map(([key, label, all]) => {
+    const options = [...new Set(projects.map(({ data }) => data[key]).filter(Boolean))]
+      .sort((left, right) => key === "year" ? right.localeCompare(left, undefined, { numeric: true }) : left.localeCompare(right));
+    if (key === "status") options.unshift(activeStatusFilter);
+    if (state.filters[key] && !options.includes(state.filters[key])) delete state.filters[key];
+    const control = select([["", all], ...options.map(value => [value, value])], state.filters[key] ?? "", value => {
+      state.filters[key] = value;
+      paint();
+    });
+    control.dataset.crFocus = "portfolio-filter-" + key;
+    const dropdown = h("span", "whizos-portfolio-select", control, icon("chevron-down"));
+    return { control, element: field(label, dropdown) };
+  });
+  const clear = button("Clear filters", () => {
+    state.query = "";
+    state.filters = {};
+    search.value = "";
+    for (const { control } of filters) control.value = "";
+    paint();
+    search.focus();
+  }, { kind: "text" });
+  function paint() {
+    const terms = normalize(state.query).split(/\s+/).filter(Boolean);
+    const matches = projects.filter(({ data, file, name, id, summary }) => {
+      const text = normalize([name, file.basename, id, summary, data.industry, data.year, data.status].join(" "));
+      return terms.every(term => text.includes(term)) &&
+        filterFields.every(([key]) => {
+          const filter = state.filters[key];
+          if (key === "status" && filter === activeStatusFilter) return data.status !== "Archived";
+          return !filter || data[key] === filter;
+        });
+    });
+    matches.sort((left, right) => {
+      if (state.sort === "number") {
+        const leftId = left.id;
+        const rightId = right.id;
+        const order = Number(!leftId) - Number(!rightId) || projectNumberOrder.compare(rightId, leftId);
+        if (order) return order;
+      }
+      return left.name.localeCompare(right.name);
+    });
+    const filtered = Boolean(terms.length || Object.values(state.filters).some(Boolean));
+    count.textContent = matches.length + (filtered ? " of " + projects.length : "") + (projects.length === 1 ? " project" : " projects");
+    clear.hidden = !filtered;
+    const message = missing && !projects.length ? "That project is no longer in the portfolio."
+      : projects.length ? "No projects match these filters." : "No portfolio projects yet.";
+    replace(results, matches.length ? state.mode === "table" ? projectTable(view, matches) : projectCards(view, matches) : empty(message));
+  }
+  search.addEventListener("input", () => {
+    state.query = search.value;
+    paint();
+  });
+  const toolbar = h("div", "whizos-work-toolbar whizos-portfolio-toolbar",
+    h("div", "whizos-portfolio-filters", field("Search", search), filters.map(item => item.element),
+      field("Sort by", h("span", "whizos-portfolio-select", sort, icon("chevron-down")))),
+    h("div", "whizos-work-filter-status", count, clear));
+  paint();
+  put(view.page, title("Portfolio", null, button("New project",
+    () => newProject(view, ({ home }) => openWorkPage(view, "portfolio", home)), { icon: "plus", kind: "primary" })),
+    h("div", "whizos-portfolio-navigation", workNavigation(view, "portfolio"), modes),
+    toolbar, results);
+  void Promise.allSettled(projects.map(async project => {
+    project.summary = summaryExcerpt(projectMarkdown(await view.app.vault.cachedRead(project.file)));
+  })).then(() => {
+    if (results.isConnected) paint();
+  });
+}
+
+function workPortfolioPage() {
+  const app = this.app;
+  const selected = this.context.projectFile;
+  this.page.classList.add("whizos-work-hq", "whizos-portfolio");
+  const managed = projectIndex(this.plugin.plugin).projects.filter(project => project.managed && project.home);
+  const project = managed.find(item => item.home === selected);
+  if ((project || selected?.parent?.path === portfolioFolder) && app.vault.getAbstractFileByPath(selected.path) === selected) {
+    renderProject(this, projectRecord(app, selected, project));
+    return;
+  }
+
+  const folder = app.vault.getFolderByPath(portfolioFolder);
+  const projects = [
+    ...managed.map(project => projectRecord(app, project.home, project)),
+    ...(folder?.children ?? []).filter(file => file.extension === "md").map(file => projectRecord(app, file))
+  ];
+  renderIndex(this, projects, Boolean(selected));
+}
+
+module.exports = { workNavigation, workPortfolioPage };
+
+},
+"./work-inspiration": function(module, exports, require) {
+const { Notice } = require("obsidian");
+const { h, put, replace, button, chip, empty, field, icon, input, select, title, formHeader } = require("./ui");
+const { workNavigation } = require("./work-portfolio");
+
+const inspirationFolder = "0 System/40 Assets/41 Attachments/inspiration";
+const inspirationCatalog = "0 System/40 Assets/43 Plugin Assets/Inspiration Catalog.json";
+const pageSize = 30;
+const untagged = ":untagged";
+const groups = [
+  ["purpose", "Purpose", "All purposes"],
+  ["industry", "Industry", "All industries"],
+  ["color", "Color", "All colors"]
+];
+const swatches = {
+  black: "#222229", gray: "#989ca4", white: "#fff", beige: "#ded1b9", brown: "#865638",
+  red: "#d24e52", orange: "#ea884b", yellow: "#e7c345", green: "#529657", teal: "#388f8b",
+  blue: "#4e79cc", purple: "#8864c4", pink: "#d6759f"
+};
+const normalize = text => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
+  .replace(/\b(opt|sign)[\s-]+(in|up)\b/g, "$1$2")
+  .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+function tagList(value) {
+  if (!Array.isArray(value)) return [];
+  return [...new Map(value.filter(tag => typeof tag === "string").map(tag => tag.trim())
+    .filter(Boolean).map(tag => [normalize(tag), tag]).filter(([key]) => key)).values()];
+}
+
+function readCatalog(text) {
+  const catalog = JSON.parse(text);
+  if (!catalog || Array.isArray(catalog) || typeof catalog !== "object") {
+    throw new Error("The inspiration catalog must contain image metadata.");
+  }
+  return catalog;
+}
+
+function inspirationRecords(vault, catalog) {
+  return (vault.getFolderByPath(inspirationFolder)?.children ?? [])
+    .filter(file => /^(png|jpe?g|gif|webp|avif|bmp|svg)$/i.test(file.extension ?? ""))
+    .map(file => {
+      const entry = Object.hasOwn(catalog, file.name) ? catalog[file.name] : null;
+      const tags = Object.fromEntries(groups.map(([key]) => [key, tagList(entry?.[key])]));
+      const label = typeof entry?.title === "string" && entry.title.trim() || file.basename;
+      const terms = normalize([label, file.name, ...Object.values(tags).flat()].join(" "));
+      return { file, label, tags, terms };
+    }).sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }) || a.file.name.localeCompare(b.file.name));
+}
+
+function editImage(app, page, catalogFile, record, trigger, onSave) {
+  const dialog = h("dialog", { class: "whizos-inspiration-preview cr-form-popup", "aria-label": record.label });
+  const label = input(record.label, { required: true, maxlength: 160 });
+  const inputs = groups.map(([key, name]) => [key, name, input(record.tags[key].join(", "))]);
+  const save = h("button", { class: "cr-button cr-primary", type: "submit" }, "Save tags");
+  const errorMessage = h("div", { class: "cr-form-error", role: "alert" });
+  const form = h("form", { class: "whizos-inspiration-edit" },
+    field("Title", label),
+    inputs.map(([, name, control]) => field(name, control, "Separate tags with commas.")),
+    errorMessage,
+    h("div", "cr-form-actions", button("Cancel", () => dialog.close()), save));
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const name = label.value.trim();
+    if (!name) { label.focus(); return; }
+    save.disabled = true;
+    errorMessage.textContent = "";
+    try {
+      const entry = { title: name };
+      for (const [key, , control] of inputs) entry[key] = tagList(control.value.split(","));
+      let next;
+      await app.vault.process(catalogFile, text => {
+        next = readCatalog(text);
+        Object.defineProperty(next, record.file.name, { value: entry, enumerable: true, configurable: true, writable: true });
+        return JSON.stringify(next, null, 2) + "\n";
+      });
+      dialog.close();
+      onSave(next);
+      new Notice("Inspiration tags saved.");
+    } catch (error) {
+      save.disabled = false;
+      errorMessage.textContent = "Could not save inspiration tags. " + error.message;
+    }
+  });
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    if (trigger.isConnected) trigger.focus({ preventScroll: true });
+  }, { once: true });
+  put(dialog,
+    formHeader(record.label, "images", () => dialog.close()),
+    h("div", "whizos-inspiration-preview-content",
+      h("div", "whizos-inspiration-full-image", h("img", { src: app.vault.getResourcePath(record.file), alt: record.label })),
+      form));
+  put(page, dialog);
+  dialog.showModal();
+  dialog.querySelector(".cr-form-close").focus();
+}
+
+function workInspirationPage() {
+  const view = this;
+  const { page } = view;
+  const { app } = view.plugin.plugin;
+  const state = this.filters.workInspiration ??= { query: "", filters: {}, limit: pageSize };
+  page.classList.add("whizos-work-hq", "whizos-inspiration");
+  const content = h("div", "whizos-inspiration-content", empty("Loading inspiration…"));
+  put(page, title("Inspiration"), workNavigation(this, "inspiration"), content);
+  const catalogFile = app.vault.getFileByPath(inspirationCatalog);
+  if (!catalogFile) {
+    replace(content, empty("The inspiration catalog is missing."));
+    return;
+  }
+
+  app.vault.read(catalogFile).then(text => {
+    if (content.isConnected) render(readCatalog(text));
+  }).catch(error => {
+    if (content.isConnected) replace(content, empty("The inspiration catalog could not load. " + error.message));
+  });
+
+  function render(catalog, focusPath) {
+    const records = inspirationRecords(app.vault, catalog);
+    const results = h("div", "whizos-inspiration-results");
+    const count = h("p", { class: "whizos-work-result-count cr-muted", role: "status" });
+    const search = input(state.query, { type: "search", placeholder: "Search images or tags",
+      "aria-label": "Search inspiration", "data-cr-focus": "inspiration-search" });
+    const resetLimit = () => { state.limit = pageSize; paint(); };
+    search.addEventListener("input", () => { state.query = search.value; resetLimit(); });
+    const filters = groups.map(([key, name, all]) => {
+      const options = new Map(records.flatMap(record => record.tags[key].map(tag => [normalize(tag), tag])));
+      if (state.filters[key] && state.filters[key] !== untagged && !options.has(state.filters[key])) delete state.filters[key];
+      const choices = [...options].sort((a, b) => a[1].localeCompare(b[1]));
+      const control = select([["", all], [untagged, "Untagged"], ...choices], state.filters[key] ?? "", value => {
+        state.filters[key] = value;
+        resetLimit();
+      }, name);
+      control.dataset.crFocus = "inspiration-" + key;
+      return { name, control };
+    });
+    const clear = button("Clear filters", () => {
+      search.value = state.query = "";
+      state.filters = {};
+      for (const { control } of filters) control.value = "";
+      resetLimit();
+      search.focus();
+    }, { kind: "text" });
+
+    function card(record) {
+      const { file, label, tags } = record;
+      const preview = h("button", {
+        class: "whizos-inspiration-image", type: "button",
+        "aria-label": "Preview and edit " + label, "data-inspiration-path": file.path,
+        onclick: () => editImage(app, page, catalogFile, record, preview, next => {
+          if (content.isConnected) render(next, file.path);
+          else if (view.context.workPage === "inspiration" && view.route === "WhizLab") view.refresh();
+        })
+      }, h("img", { src: app.vault.getResourcePath(file), alt: "", loading: "lazy", decoding: "async" }),
+      h("span", "whizos-inspiration-image-icon", icon("maximize-2")));
+      return h("li", "whizos-inspiration-card", preview,
+        h("div", "whizos-inspiration-card-body", h("h2", {}, label),
+          h("dl", {}, groups.map(([key, name]) => h("div", "whizos-inspiration-tags",
+            h("dt", {}, name),
+            h("dd", {}, tags[key].length ? tags[key].map(tag => key === "color"
+              ? h("span", "cr-chip", h("span", { class: "whizos-inspiration-swatch", "aria-hidden": "true",
+                style: { background: Object.hasOwn(swatches, normalize(tag)) ? swatches[normalize(tag)] : "transparent" } }), tag)
+              : chip(tag, key === "purpose" ? "blue" : "")) : h("span", "cr-muted", "Untagged")))))));
+    }
+
+    function paint() {
+      const terms = normalize(state.query).split(/\s+/).filter(Boolean);
+      const matches = records.filter(record => terms.every(term => record.terms.includes(term))
+        && groups.every(([key]) => {
+          const selected = state.filters[key];
+          return !selected || (selected === untagged ? !record.tags[key].length
+            : record.tags[key].some(tag => normalize(tag) === selected));
+        }));
+      clear.hidden = !state.query && !Object.values(state.filters).some(Boolean);
+      count.textContent = matches.length + (matches.length === 1 ? " image" : " images") +
+        (matches.length > state.limit ? " · Showing " + state.limit : "");
+      const more = matches.length > state.limit && button("Show more", () => {
+        const next = state.limit;
+        state.limit += pageSize;
+        paint();
+        results.querySelectorAll(".whizos-inspiration-image")[next]?.focus();
+      });
+      replace(results, matches.length ? h("ul", "whizos-inspiration-grid", matches.slice(0, state.limit).map(card))
+        : empty(records.length ? "No images match these filters." : "No images in the Inspiration attachment folder."),
+      more && h("div", "whizos-inspiration-more", more));
+    }
+
+    replace(content, h("div", "whizos-work-toolbar",
+      h("div", "whizos-inspiration-controls", field("Search", search),
+        filters.map(({ name, control }) => field(name, control))),
+      h("div", "whizos-work-filter-status", count, clear)), results);
+    paint();
+    if (focusPath) {
+      const preview = Array.from(results.querySelectorAll(".whizos-inspiration-image"))
+        .find(control => control.dataset.inspirationPath === focusPath);
+      (preview ?? search).focus({ preventScroll: true });
+    } else if (page.inspirationRestore) {
+      const { focusId, scroll } = page.inspirationRestore;
+      delete page.inspirationRestore;
+      page.scrollTop = scroll;
+      const control = [search, ...filters.map(({ control }) => control)].find(item => item.dataset.crFocus === focusId);
+      control?.focus({ preventScroll: true });
+    }
+  }
+}
+
+module.exports = { workInspirationPage, inspirationFolder, inspirationCatalog };
+},
 "./task-editor": function(module, exports, require) {
 const { parseYaml, stringifyYaml, Notice } = require("obsidian");
-const { h, stack, field, input, textarea, muted, button } = require("./ui");
+const { h, stack, field, input, textarea, muted, button, icon } = require("./ui");
 const { openFile } = require("./live-pages");
 const { isoDate } = require("./model");
 const { projectPicker } = require("./task-project-picker");
 const { taskCompleted, applyTaskCompletion } = require("./task-completion");
 
 const taskSources = {
+  ghar: { path: "400 Ops/420 Ghar", module: "whizlab", label: "Ghar", icon: "house", tone: "green", fields: ["status", "due", "urgency", "project"] },
+  n3na3: { path: "400 Ops/430 N3na3", module: "whizlab", label: "N3na3", icon: "ticket", tone: "blue", fields: ["status", "due", "project", "person"] },
   snap: { path: "400 Ops/410 Snap", module: "tasks", label: "Snap", icon: "zap", tone: "ochre", fields: ["status", "due", "urgency"] }
 };
 const folders = Object.values(taskSources);
 const labels = { status: "Status", due: "Due date", urgency: "Urgency", duration: "Duration (minutes)", project: "Project", person: "Requester" };
+const propertyIcons = { status: "list-checks", due: "calendar-days", urgency: "flag", duration: "clock", person: "user" };
 const listFields = new Set(["status", "project", "person"]);
 const numberFields = new Set(["urgency", "duration"]);
 const frontmatterPattern = /^\uFEFF?---[ \t]*\r?\n((?:[^\r\n]*\r?\n)*?)---[ \t]*(?:\r?\n|$)/;
@@ -2113,7 +2862,7 @@ function propertyField(key, props) {
   };
   return {
     key, read, changed: () => control.value !== initial,
-    element: field(labels[key] ?? key, control, complex ? "YAML" : list ? "One value per line" : "")
+    element: field(labels[key] ?? key, control, complex ? "YAML" : list ? "One value per line" : "", propertyIcons[key])
   };
 }
 
@@ -2143,11 +2892,11 @@ async function editTask(view, file) {
     : propertyField(key, original.props));
   const additional = keys.filter(key => !source.fields.includes(key)).map(key => propertyField(key, original.props));
   const propertyControls = [...basic, ...additional];
-  view.modalForm("Edit " + source.label + " task", stack(muted(originalPath),
-    field("Title", name), h("div", "cr-grid cr-two", basic.map(item => item.element)),
+  view.modalForm("Edit " + source.label + " task", stack(
+    field("Title", name, "", "type"), h("div", "cr-form-grid", basic.map(item => item.element)),
     additional.length && h("details", "cr-settings-fold", h("summary", {}, "Other properties"),
-      h("div", "cr-grid cr-two", additional.map(item => item.element))),
-    field("Details (Markdown)", body),
+      h("div", "cr-form-grid", additional.map(item => item.element))),
+    field("Details (Markdown)", body, "", "file-text"),
     button("Open in Obsidian", () => openFile(app, file), { kind: "text", icon: "external-link" })),
   "Save task", async event => {
     const title = name.value.trim().replace(/\.md$/i, "");
@@ -2192,7 +2941,14 @@ async function editTask(view, file) {
       throw error;
     }
     view.refreshPending = true;
-  }, "", !taskCompleted(original.props) ? h("button", { type: "submit", value: "complete", class: "cr-button" }, "Save and complete") : null);
+  }, {
+    glyph: source.icon,
+    tone: source.tone,
+    description: originalPath,
+    secondarySubmit: !taskCompleted(original.props)
+      ? h("button", { type: "submit", value: "complete", class: "cr-button cr-form-complete" },
+        icon("check"), "Save and complete") : null
+  });
 }
 
 module.exports = { editTask, taskSource, taskSources };
@@ -2294,8 +3050,8 @@ module.exports = { projectPicker };
 
 },
 "./system-settings": function(module, exports, require) {
-const { folderSetting } = require("./manual");
-const { h, button, section, stack, field, input, check, replace, empty } = require("./ui");
+const { folderSetting, vaultFolders } = require("./manual");
+const { h, button, section, stack, field, input, check, replace, empty, select, row } = require("./ui");
 const { moduleSettings } = require("./module-settings");
 const { activeProjectFolders, projectCategory, projectCategories } = require("./project-index");
 const { externalParent, notesArchiveParent } = require("./project-storage");
@@ -2338,7 +3094,7 @@ async function saveFields(state, patch, persist) {
 function projectSettings(view, container) {
   const session = view.plugin;
   const plugin = session.plugin;
-  const categories = Object.entries(projectCategories);
+  const categories = [["n3na3", "N3na3"], ["unassigned", "Unassigned"], ["ghar", "Ghar"]];
   const hint = h("p", "cr-muted whizos-project-board-hint", "Drag a project to another column to move it.");
   const board = h("div", "whizos-project-board");
   const message = h("div");
@@ -2553,7 +3309,7 @@ function overview(view) {
     refresh("Home");
   });
 
-  const goals = Object.entries({ words: "Words written", minutes: "Minutes read", tasks: "Tasks completed" })
+  const goals = Object.entries({ words: "Words written", tasks: "Tasks completed" })
     .map(([key, label]) => [key, label, input(data.goals[key], { type: "number", min: 1, max: 99999, required: true })]);
   const goalForm = settingsForm("Save goals", h("div", "cr-grid cr-two", goals.map(([, label, control]) => field(label, control))), async () => {
     await saveFields(data, { goals: { ...data.goals, ...Object.fromEntries(goals.map(([key, , control]) => [key, control.valueAsNumber])) } },
@@ -2565,13 +3321,39 @@ function overview(view) {
     .map(([key, label]) => [key, ...check(label, data.maturity[key])]);
   const links = input(data.maturity.links, { type: "number", min: 0, max: 50, required: true });
   const days = input(data.gardenDays, { type: "number", min: 1, max: 10000, required: true });
+  const sources = stack();
+  const selected = new Set(data.gardenFolders);
+  function renderSources() {
+    const folders = vaultFolders(plugin.app);
+    const picker = select([["", "Add a folder…"], ["/", "Entire vault"], ...folders], "", path => {
+      if (!path) return;
+      if (path === "/") selected.clear();
+      else selected.delete("/");
+      selected.add(path);
+      renderSources();
+    }, "Add Garden folder");
+    replace(sources,
+      field("Garden folders", picker, "Includes subfolders. Applies to Revisit, Maturity, linked recall cards and Home."),
+      [...selected].map(path => row(
+        h("span", { style: { flex: "1", overflowWrap: "anywhere" } },
+          path === "/" ? "Entire vault" : path + (folders.includes(path) ? "" : " (missing)")),
+        button("Remove", () => { selected.delete(path); renderSources(); }, { kind: "text", title: "Remove " + path }))),
+      row(button("Reset to 200 Brain", () => {
+        selected.clear();
+        selected.add("200 Brain");
+        renderSources();
+      }, { kind: "text" })));
+  }
+  renderSources();
   const garden = settingsForm("Save Garden settings", [
+    sources,
     ...checks.map(([, label]) => label), field("Required links", links), field("Resurface notes older than (days)", days)
   ], async () => {
     const maturity = Object.fromEntries(checks.map(([key, , control]) => [key, control.checked]));
-    await saveFields(data, { maturity: { ...maturity, links: links.valueAsNumber }, gardenDays: days.valueAsNumber },
+    if (!selected.size) throw Error("Choose at least one Garden folder.");
+    await saveFields(data, { gardenFolders: [...selected], maturity: { ...maturity, links: links.valueAsNumber }, gardenDays: days.valueAsNumber },
       () => session.saveLiveGarden());
-    refresh("Garden", "Future me");
+    refresh("Garden", "Home", "Future me");
   });
 
   const panel = (id, name, glyph, tone, content) => {
@@ -2590,7 +3372,7 @@ function overview(view) {
       panel("project-categories", "Project categories", "folder", "teal", projectHost)],
     ["home", "Home", "house", panel("home", "Home panels", "layout-dashboard", "ochre", panelForm),
       panel("goals", "Rhythm goals", "target", "berry", goalForm)],
-    ["garden", "Garden", "sprout", panel("garden", "Maturity and resurfacing", "lightbulb", "green", garden)],
+    ["garden", "Garden", "sprout", panel("garden", "Folders, maturity and resurfacing", "lightbulb", "green", garden)],
     ["assistant", "Assistant", "sparkles", assistantHost]
   ];
   const nav = h("nav", { class: "whizos-settings-nav", "aria-label": "Settings categories" });
@@ -2717,7 +3499,7 @@ function writePage() {
   const app = plugin.app;
   const state = this.filters.liveWrite ??= {
     title: "", body: "", folder: app.vault.getFolderByPath(CAPTURE_FOLDER) ? CAPTURE_FOLDER : "",
-    status: "", topics: [], project: "", source: ""
+    status: "", topics: [], project: "", person: "", source: ""
   };
   if (this.context.inbox && state.context !== this.context) {
     state.context = this.context;
@@ -2733,11 +3515,23 @@ function writePage() {
   const page = this.page;
   const { projects } = projectIndex(plugin);
   const availableProjects = projects.filter(project => !project.archived);
-  const destinations = [CAPTURE_FOLDER, "200 Brain/230 References", "200 Brain/240 Originals"];
+  const destinations = [CAPTURE_FOLDER, "200 Brain/230 References", "200 Brain/240 Originals", "400 Ops/420 Ghar", "400 Ops/430 N3na3"];
   const folders = [...availableProjects.map(project => project.notesPath), ...destinations.filter(path => app.vault.getFolderByPath(path))]
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   if (state.folder && !folders.includes(state.folder)) folders.push(state.folder);
   const projectOptions = availableProjects.flatMap(({ home, name, managed }) => home ? [[home.path, managed ? name : home.basename]] : []);
+  const requesters = new Map();
+  for (const file of markdownFilesIn(app.vault.getFolderByPath("400 Ops/430 N3na3"))) {
+    for (const value of asList(frontmatter(app, file).person)) {
+      if (typeof value !== "string" || !value.trim()) continue;
+      const link = /^\[\[([^|\]]+)(?:\|([^\]]+))?\]\]$/.exec(value.trim());
+      const path = link?.[1] ?? value.trim();
+      const resolved = app.metadataCache.getFirstLinkpathDest?.(path, file.path);
+      const label = link?.[2] ?? resolved?.basename ?? path.split("/").at(-1).replace(/\.md$/i, "");
+      requesters.set(normalize(resolved?.path ?? path), [resolved?.path ?? path, label]);
+    }
+  }
+  const personOptions = [...requesters.values()].sort((a, b) => a[1].localeCompare(b[1]));
   const choices = (label, items, current) => [["", label], ...items,
     ...(current && !items.some(([value]) => value === current) ? [[current, current.split("/").at(-1).replace(/\.md$/i, "")]] : [])];
   const name = input(state.title, { placeholder: "Note title", "aria-label": "Title" });
@@ -2875,6 +3669,7 @@ function writePage() {
           state.project = value;
           syncDestination();
         }, "Project")),
+        field("Person", select(choices("No person", personOptions, state.person), state.person, value => { state.person = value; }, "Person")),
         field("Source", source)
       ))));
 }
@@ -2893,6 +3688,7 @@ async function saveLiveNote(app, draft, { allowEmptyBody = false } = {}) {
   if (status) props.status = [status];
   if (draft.topics.length) props.topic = draft.topics.map(link);
   if (draft.project) props.project = [link(draft.project)];
+  if (draft.person) props.person = [link(draft.person)];
   if (draft.source.trim()) props.source = draft.source.trim();
   const prefix = draft.folder === CAPTURE_FOLDER && !/^\d{8}\s/.test(name) ? created.replace(/-/g, "") + " " : "";
   const path = (draft.folder ? draft.folder + "/" : "") + prefix + name + ".md";
@@ -3177,18 +3973,409 @@ function journalPage() {
 module.exports = { journalPage };
 
 },
+"./siraj": function(module, exports, require) {
+const { values, normalize, displayDate, parseDay } = require("./model");
+const { openFile } = require("./live-pages");
+const { h, put, replace, title, button, row, stack, muted, chip, icon, field, input, select, section, empty } = require("./ui");
+
+const PLUGIN_ID = "siraj-sync";
+const PAGE_SIZE = 36;
+const media = {
+  book: ["Books", "book-open", "ochre"],
+  movie: ["Movies", "film", "berry"],
+  tv: ["TV Shows", "tv", "blue"],
+  podcast: ["Podcasts", "headphones", "teal"],
+  youtube: ["YouTube", "play", "berry"],
+  article: ["Articles", "newspaper", "green"],
+  tweet: ["Tweets", "message-circle", "blue"]
+};
+
+async function sirajSettings(app) {
+  const manager = app.plugins;
+  const active = manager?.plugins?.[PLUGIN_ID]?.data?.settings;
+  if (active?.types) return active;
+  const { adapter, configDir = ".obsidian" } = app.vault;
+  let directory = manager?.manifests?.[PLUGIN_ID]?.dir;
+  if (!directory) {
+    const { folders } = await adapter.list(configDir + "/plugins");
+    for (const folder of folders.filter(path => /\/siraj-sync(?:[-.]|$)/i.test(path))) {
+      try {
+        const manifest = JSON.parse(await adapter.read(folder + "/manifest.json"));
+        if (manifest.id === PLUGIN_ID) {
+          directory = folder;
+          break;
+        }
+      } catch {
+        // A partially installed plugin can be skipped.
+      }
+    }
+  }
+  if (!directory) throw Error("Install and configure Siraj Sync to see your catalog.");
+  const { settings } = JSON.parse(await adapter.read(directory + "/data.json"));
+  return settings;
+}
+
+function catalog(app, settings) {
+  const collections = Object.entries(settings?.types ?? {}).flatMap(([id, config]) => {
+    const folder = typeof config?.folder === "string" ? config.folder.trim().replace(/\/+$/, "") : "";
+    if (!folder) return [];
+    const [label, glyph, tone] = media[id] ?? [folder.split("/").at(-1), "folder", "neutral"];
+    const mappings = new Map(String(config.properties ?? "").split(/\r?\n/).flatMap(line => {
+      const match = /^([\w.]+)\s*=\s*(.+)$/.exec(line.trim());
+      return match ? [[match[1], match[2].replace(/^\[\[|\]\]$/g, "").trim()]] : [];
+    }));
+    return [{ id, folder, label, glyph, tone, mappings, count: 0 }];
+  });
+  const folders = [...collections].sort((a, b) => b.folder.length - a.folder.length);
+  const items = app.vault.getMarkdownFiles().flatMap(file => {
+    if (file.extension !== "md") return [];
+    const matches = folders.filter(collection => file.path.startsWith(collection.folder + "/"));
+    if (!matches.length) return [];
+    const props = app.metadataCache.getFileCache(file)?.frontmatter ?? {};
+    const collection = matches.find(collection => collection.folder === matches[0].folder &&
+      collection.id === props[collection.mappings.get("contentType")]) ?? matches[0];
+    const read = key => {
+      const property = collection.mappings.get(key);
+      return property ? values(props[property]) : [];
+    };
+    const raw = key => {
+      const property = collection.mappings.get(key);
+      return property ? props[property] : undefined;
+    };
+    const name = read("title")[0] || file.basename;
+    const creator = read("creator").join(", ");
+    const finished = read("finishedAt")[0]?.slice(0, 10) ?? "";
+    const released = read("releaseDate")[0]?.slice(0, 10) ?? "";
+    const rating = read("rating")[0];
+    collection.count++;
+    const details = [...collection.mappings].flatMap(([field, property]) => {
+      if (["coverUrl", "coverImage", "title"].includes(field)) return [];
+      const value = values(props[property]).join(", ");
+      return value ? [[property, value]] : [];
+    });
+    return [{ file, collection, name, creator, finished: parseDay(finished) ? finished : "",
+      released: parseDay(released) ? released : "", rating, cover: raw("coverImage") || raw("coverUrl"), details,
+      status: normalize(read("status")[0]) || (parseDay(finished) ? "finished" : "") }];
+  });
+  return { collections, items };
+}
+
+function poster(app, item) {
+  const { collection, cover, file } = item;
+  const frame = h("span", "whizos-siraj-poster", icon(collection.glyph));
+  const raw = (Array.isArray(cover) ? cover[0] : cover);
+  if (typeof raw !== "string") return frame;
+  const link = raw.trim().replace(/^!?\[\[|\]\]$/g, "").split("|")[0];
+  const asset = /^https?:\/\//i.test(link) ? null : app.metadataCache.getFirstLinkpathDest(link, file.path) ?? app.vault.getFileByPath(link);
+  const url = asset && /^(?:png|jpe?g|gif|webp|avif|bmp)$/i.test(asset.extension) ? app.vault.getResourcePath(asset)
+    : /^https?:\/\/\S+$/i.test(link) ? link : "";
+  if (url) {
+    const image = h("img", { alt: "", loading: "lazy", decoding: "async", referrerpolicy: "no-referrer" });
+    image.addEventListener("error", () => image.remove(), { once: true });
+    image.src = url;
+    put(frame, image);
+  }
+  return frame;
+}
+
+const byFinished = (a, b) => b.finished.localeCompare(a.finished) || a.name.localeCompare(b.name);
+const sorts = {
+  finished: byFinished,
+  released: (a, b) => b.released.localeCompare(a.released),
+  rating: (a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0),
+  name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }),
+  modified: (a, b) => b.file.stat.mtime - a.file.stat.mtime
+};
+const statusNames = { suggestions: "Suggestions", in_progress: "In progress", finished: "Finished", archived: "Archived" };
+
+async function sirajPage() {
+  const app = this.plugin.plugin.app;
+  const page = this.page;
+  const shelf = h("div", "cr-stack whizos-siraj");
+  const state = this.filters.siraj ??= { type: "", query: "", status: "", sort: "finished", limit: PAGE_SIZE };
+  put(page, title("Siraj", null, button("Refresh", () => this.render(), { icon: "refresh-cw" })), shelf);
+  put(shelf, muted("Reading Siraj Sync settings…"));
+  let data;
+  try {
+    data = catalog(app, await sirajSettings(app));
+  } catch (error) {
+    if (page.isConnected) replace(shelf, empty(error.message.startsWith("Install and configure") ? error.message : "Siraj Sync settings could not be read. Open Siraj Sync settings, then refresh."));
+    return;
+  }
+  if (!page.isConnected) return;
+  const { collections, items } = data;
+  if (!collections.length) {
+    replace(shelf, empty("Choose media folders in Siraj Sync settings, then refresh."));
+    return;
+  }
+  if (!collections.some(collection => collection.id === state.type)) state.type = "";
+  const statuses = [...new Set(items.map(item => item.status).filter(Boolean))].sort();
+  if (!statuses.includes(state.status)) state.status = "";
+  const showDetails = item => {
+    const preview = h("div", "markdown-rendered");
+    this.modalForm(item.name, stack(row(chip(item.collection.label, item.collection.tone), item.creator && muted(item.creator),
+      button("Open note", () => openFile(app, item.file), { icon: "external-link" })),
+      item.details.length ? h("dl", "whizos-siraj-details", item.details.map(([key, value]) =>
+        [h("dt", {}, key), h("dd", {}, value)])) : null, preview), "Done", () => {});
+    const owner = this.renderComponent;
+    void app.vault.cachedRead(item.file).then(async text => {
+      if (!preview.isConnected || this.renderComponent !== owner) return;
+      const body = text.replace(/^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "").trim();
+      if (body) await this.markdown(body, preview, item.file.path);
+    }).catch(() => {
+      if (preview.isConnected) put(preview, empty("The note preview could not be loaded."));
+    });
+  };
+  const card = (item, recent = false) => h("article", "whizos-siraj-card cr-tone-" + item.collection.tone,
+    button([poster(app, item), h("span", "whizos-siraj-card-copy",
+      h("strong", {}, item.name), item.creator && muted(item.creator),
+      h("span", "cr-row", chip(item.collection.label, item.collection.tone), item.rating && chip("★ " + item.rating, "ochre"),
+        recent && item.finished && muted(displayDate(item.finished))))], () => showDetails(item), { kind: "siraj-card" }));
+
+  const filters = h("div", "whizos-siraj-filters");
+  const results = h("div");
+  const count = h("span", { class: "cr-muted", role: "status" });
+  const sortControl = select([["finished", "Recently finished"], ["released", "Latest release"], ["rating", "Highest rating"],
+    ["name", "Title A–Z"], ["modified", "Recently modified"]], state.sort, value => { state.sort = value; changed(); }, "Sort media");
+  const search = input(state.query, { type: "search", placeholder: "Find a title or creator…", "aria-label": "Search Siraj" });
+  search.dataset.crFocus = "siraj-search";
+  search.addEventListener("input", () => { state.query = search.value; changed(); });
+  const selectStatus = select([["", "All statuses"], ...statuses.map(status => [status, statusNames[status] ?? status])],
+    state.status, value => { state.status = value; changed(); }, "Status");
+  put(filters, field("Search", search), field("Status", selectStatus), field("Sort", sortControl));
+  const categories = [["", "All media", "layers", "neutral", items.length],
+    ...collections.map(({ id, label, glyph, tone, count }) => [id, label, glyph, tone, count])];
+  const controls = categories.map(([id, label, glyph, tone, total]) =>
+    button([label, muted(String(total))], () => { state.type = id; changed(); }, { icon: glyph, kind: "siraj-category cr-tone-" + tone }));
+  function changed() {
+    state.limit = PAGE_SIZE;
+    paint();
+  }
+  function paint() {
+    controls.forEach((control, index) => control.setAttribute("aria-pressed", String(state.type === categories[index][0])));
+    const terms = normalize(state.query).split(/\s+/).filter(Boolean);
+    const matching = items.filter(item => (!state.type || item.collection.id === state.type) &&
+      (!state.status || item.status === state.status) && terms.every(term => normalize(item.name + " " + item.creator).includes(term)))
+      .sort((a, b) => sorts[state.sort](a, b) || sorts.name(a, b) || a.file.path.localeCompare(b.file.path));
+    count.textContent = matching.length + (matching.length === 1 ? " item" : " items");
+    replace(results, matching.length ? h("div", "whizos-siraj-grid", matching.slice(0, state.limit).map(item => card(item))) :
+      empty(items.length ? "No items match these filters." : "No notes in the configured Siraj folders."),
+      matching.length > state.limit && button("Show more", () => {
+        const next = state.limit;
+        state.limit += PAGE_SIZE;
+        paint();
+        results.querySelectorAll(".cr-siraj-card")[next]?.focus();
+      }));
+  }
+  const recent = items.filter(item => item.finished).sort(byFinished).slice(0, 5);
+  replace(shelf, recent.length && section("Recently finished", "history", "ochre",
+    h("div", "whizos-siraj-recent", recent.map(item => card(item, true)))),
+    h("div", { class: "whizos-siraj-categories", role: "group", "aria-label": "Media collections" }, controls),
+    section("Catalog", "library", "teal", stack(filters, results), { subtitle: count }));
+  paint();
+}
+
+function sirajFolders(settings) {
+  return Object.values(settings?.types ?? {}).flatMap(config =>
+    typeof config?.folder === "string" && config.folder.trim() ? [config.folder.trim().replace(/\/+$/, "")] : []);
+}
+
+module.exports = { sirajPage, sirajSettings, sirajFolders };
+
+},
+"./habits": function(module, exports, require) {
+const { h, put, button, iconButton, title, row, stack, field, input, muted } = require('./ui');
+const { isoDate, parseDay, shift, shiftMonth, fileName } = require('./model');
+const colors = { Jade: '#209e80', Iris: '#8670dc', Tangerine: '#ed8042', Lake: '#398ed4', Rose: '#d95682', Honey: '#cf991b' };
+
+const { stringifyYaml } = require('obsidian');
+const habitFolder = '300 Tracker/309 Habits';
+
+function readHabits(app) {
+  const files = app.vault.getAbstractFileByPath(habitFolder)?.children ?? [];
+  return files.filter(file => file.extension === 'md').sort((a, b) => a.stat.ctime - b.stat.ctime).flatMap(file => {
+    const props = app.metadataCache.getFileCache(file)?.frontmatter;
+    if (props?.type !== 'habit') return [];
+    const name = typeof props.habit === 'string' && props.habit.trim() || file.basename;
+    const color = Object.hasOwn(colors, props.color) ? props.color : 'Jade';
+    const days = Array.isArray(props.checkins) ? props.checkins : [];
+    return [{ file, id: file.path, name, color, days }];
+  });
+}
+
+function checkFile(file) {
+  if (file.parent?.path !== habitFolder || file.extension !== 'md') throw Error('This habit note has moved.');
+}
+
+function updateHabit(app, file, update) {
+  checkFile(file);
+  return app.fileManager.processFrontMatter(file, props => {
+    if (props.type !== 'habit') throw Error('This note is no longer a habit.');
+    update(props);
+  });
+}
+
+async function saveHabit(app, habit, name, color) {
+  const { vault, fileManager } = app;
+  if (readHabits(app).some(item => item.file !== habit?.file && item.name.toLowerCase() === name.toLowerCase()))
+    throw Error('That habit already exists.');
+  const stem = fileName(name);
+  if (!stem) throw Error('Include a letter or number in the habit name.');
+  const path = habitFolder + '/' + stem + '.md';
+  const rename = habit && name !== habit.name && habit.file.path !== path;
+  if ((!habit || rename) && vault.getAbstractFileByPath(path)) throw Error('A note with that name already exists.');
+  if (!habit) {
+    if (!vault.getAbstractFileByPath(habitFolder)) await vault.createFolder(habitFolder);
+    const yaml = stringifyYaml({ type: 'habit', habit: name, color, checkins: [] });
+    await vault.create(path, '---\n' + yaml.trimEnd() + '\n---\n\n');
+    return;
+  }
+  await updateHabit(app, habit.file, props => { props.habit = name; props.color = color; });
+  if (rename) await fileManager.renameFile(habit.file, path);
+}
+
+function edit(view, habit, suggestion = '') {
+  const app = view.plugin.plugin.app;
+  const habits = readHabits(app);
+  const name = input(habit?.name ?? suggestion, { required: true, maxlength: 70, placeholder: 'Read 10 pages' });
+  let color = habit?.color ?? Object.keys(colors)[habits.length % Object.keys(colors).length];
+  const palette = h('div', 'cr-row wh-hues');
+  for (const [label, value] of Object.entries(colors)) {
+    put(palette, h('button', { type: 'button', title: label, 'aria-label': label, 'aria-pressed': String(color === label),
+      style: { '--habit': value }, onclick: () => {
+        color = label;
+        for (const item of palette.children) item.setAttribute('aria-pressed', String(item.title === color));
+      } }));
+  }
+  const remove = habit && button('Delete habit', () => view.confirmRemove('Delete “' + habit.name + '”?',
+    async () => {
+      checkFile(habit.file);
+      await app.fileManager.trashFile(habit.file);
+    }, 'The entire Markdown note, including your writing and check-ins, will move to trash.'), { kind: 'text' });
+  const open = habit && button('Open note', () => {
+    view.closeModal();
+    void view.run(() => app.workspace.getLeaf('tab').openFile(habit.file));
+  }, { icon: 'file-text' });
+  view.modalForm(habit ? 'Edit habit' : 'New habit', stack(field('Daily habit', name), muted('Dot color'), palette, habit && row(open, remove)),
+    habit ? 'Save changes' : 'Add habit', async () => {
+      const value = name.value.trim();
+      if (!value) throw Error('Enter a habit name.');
+      await saveHabit(app, habit, value, color);
+    }, { glyph: 'circle-check' });
+}
+
+function toggleHabit(view, habit, day) {
+  return view.run(() => updateHabit(view.plugin.plugin.app, habit.file, props => {
+    if (day > isoDate()) return;
+    if (props.checkins != null && !Array.isArray(props.checkins)) throw Error('Check-ins must be a list of dates.');
+    const days = new Set(props.checkins ?? []);
+    if (days.has(day)) days.delete(day);
+    else days.add(day);
+    props.checkins = [...days].sort();
+  }));
+}
+
+function card(view, habit, today, dates) {
+  const done = new Set(habit.days);
+  const toggle = day => toggleHabit(view, habit, day);
+  let streak = 0;
+  for (let day = done.has(today) ? today : shift(today, -1); done.has(day); day = shift(day, -1)) streak++;
+  const count = dates.filter(day => done.has(day)).length;
+  const grid = h('div', 'wh-calendar', [...'MTWTFSS'].map(day => h('span', {}, day)));
+  dates.forEach((day, i) => {
+    const label = parseDay(day).toLocaleDateString(undefined, { dateStyle: 'full' });
+    const first = i === 0 ? (parseDay(day).getDay() + 6) % 7 + 1 : '';
+    put(grid, h('button', { class: 'wh-dot', type: 'button', title: label, disabled: day > today,
+      'data-cr-focus': habit.id + day, 'aria-label': habit.name + ', ' + label,
+      'aria-current': day === today ? 'date' : null, 'aria-pressed': String(done.has(day)),
+      style: { gridColumnStart: first }, onclick: () => toggle(day) }, h('span', {}, String(i + 1))));
+  });
+  const check = button(done.has(today) ? 'Done today' : 'Check in', () => toggle(today),
+    { icon: done.has(today) ? 'check' : 'plus', pressed: done.has(today), kind: 'habit-check' });
+  check.dataset.crFocus = habit.id + '-check';
+  check.setAttribute('aria-label', habit.name + ' today');
+  return h('section', { class: 'wh-habit', style: { '--habit': colors[habit.color] } },
+    row(h('strong', {}, habit.name), iconButton('pencil', 'Edit ' + habit.name, () => edit(view, habit), 'plain')),
+    grid, row(stack(h('b', {}, streak + '-day streak'), muted(count + (count === 1 ? ' day' : ' days') + ' in ' +
+      parseDay(dates[0]).toLocaleString('en', { month: 'long' }))), h('div', 'cr-spacer'), check));
+}
+
+function habitsPage() {
+  const habits = readHabits(this.plugin.plugin.app);
+  const today = isoDate();
+  const current = today.slice(0, 8) + '01';
+  const month = this.context.month ?? current;
+  const completed = habits.filter(item => item.days.includes(today)).length;
+  refreshAtMidnight(this);
+  put(this.page, title('Habits', habits.length ? completed + ' of ' + habits.length + ' done today' : null,
+    button('New habit', () => edit(this), { icon: 'plus', kind: 'primary' })));
+  if (!habits.length) {
+    const art = h('div', { class: 'wh-art', 'aria-hidden': 'true' });
+    for (const [index, pattern] of ['0010110111111', '0101101110111', '1001011011111'].entries()) {
+      for (const mark of pattern) put(art, h('i', { style: { background: mark === '1' ? Object.values(colors)[index] : 'var(--cr-line)' } }));
+    }
+    put(this.page, h('div', 'wh-start', art, h('h2', {}, 'What would you like to do every day?'),
+      muted('Each check-in fills a dot on your calendar.'),
+      row(...['Take a walk', 'Read 10 pages', 'Write a journal entry'].map(name => button(name, () => edit(this, null, name), { icon: 'plus' })))));
+    return;
+  }
+  const move = offset => { this.context.month = offset ? shiftMonth(month, offset) : undefined; this.render(); };
+  const next = iconButton('chevron-right', 'Next month', () => move(1));
+  next.disabled = month >= current;
+  const dates = Array.from({ length: parseDay(shift(shiftMonth(month, 1), -1)).getDate() }, (_, i) => shift(month, i));
+  put(this.page, row(iconButton('chevron-left', 'Previous month', () => move(-1)),
+    h('strong', 'wh-month', parseDay(month).toLocaleString('en', { month: 'long', year: 'numeric' })), next,
+    month !== current && button('Today', () => move(0))),
+    h('div', 'wh-board', habits.map(item => card(this, item, today, dates))),
+    muted('Select a dot to log or undo a day. The ring marks today.'));
+}
+
+function refreshAtMidnight(view) {
+  const midnight = new Date();
+  midnight.setHours(24, 0, 0, 50);
+  const timer = setTimeout(() => view.refresh(), midnight - Date.now());
+  view.renderComponent.register(() => clearTimeout(timer));
+}
+
+function todayHabits(view, today) {
+  const habits = readHabits(view.plugin.plugin.app);
+  if (!habits.length) return row(muted('No habits yet'),
+    button('Add a habit', () => edit(view), { icon: 'plus', kind: 'text' }));
+  const count = habits.filter(habit => habit.days.includes(today)).length;
+  return h('div', 'whizos-rhythm-habits',
+    row(h('strong', {}, 'Habits'), muted(count + ' of ' + habits.length + ' done'),
+      h('span', 'cr-spacer'), button('Open tracker', () => view.go('Habits'), { kind: 'text' })),
+    row(habits.map(habit => {
+      const done = habit.days.includes(today);
+      const check = button(habit.name, () => toggleHabit(view, habit, today),
+        { icon: done ? 'check-circle' : 'circle', pressed: done, kind: 'rhythm-habit' });
+      check.style.setProperty('--habit', colors[habit.color]);
+      check.dataset.crFocus = habit.id + '-today';
+      return check;
+    })));
+}
+
+module.exports = { habitsPage, habitFolder, todayHabits, refreshAtMidnight };
+},
 "./tracker": function(module, exports, require) {
 const { parseYaml } = require("obsidian");
 const { h, put, replace, title, button, row, stack, field, input, select, textarea, muted, section, empty } = require("./ui");
 const { openFile } = require("./live-pages");
+const { sirajSettings, sirajFolders } = require("./siraj");
 
 const ROOT = "300 Tracker";
 const within = (path, folder) => path === folder || path.startsWith(folder + "/");
+const conventionalMedia = ["304 Books", "305 Movies", "306 TV Shows", "307 Podcasts", "308 Youtube", "309 Articles", "310 Tweets"]
+  .map(name => ROOT + "/" + name);
+
 const fieldsByCollection = {
   "301 Highlights": [["created", "Date", "date"], ["topic", "Topics", "topic-links"]],
-  "302 Purchases": [["created", "Purchase date", "date"], ["price", "Price"]]
+  "302 Purchases": [["created", "Purchase date", "date"], ["price", "Price"]],
+  "303 Pokemon": [["fire", "FireRed ownership", "fire-list"], ["evo", "Evolution"], ["image", "Image link"]]
 };
-const collectionIcons = { "301 Highlights": "notebook", "302 Purchases": "shopping-bag" };
+const collectionIcons = {
+  "301 Highlights": "notebook", "302 Purchases": "shopping-bag", "303 Pokemon": "gamepad-2"
+};
 
 function filterExpressions(filters) {
   if (typeof filters === "string") return [filters];
@@ -3207,6 +4394,8 @@ function folderFilters(filters) {
 }
 
 async function trackerBases(app) {
+  const settings = await sirajSettings(app).catch(() => null);
+  const media = [...new Set([...conventionalMedia, ...sirajFolders(settings)])];
   const candidates = app.vault.getFiles().filter(file => file.extension === "base");
   const found = await Promise.all(candidates.map(async file => {
     let config;
@@ -3214,7 +4403,8 @@ async function trackerBases(app) {
     catch { return null; }
     const views = Array.isArray(config?.views) ? config.views : [];
     const scopes = [...folderFilters(config?.filters), ...views.flatMap(view => folderFilters(view.filters))];
-    if (!scopes.length || scopes.some(({ path }) => !within(path, ROOT))) return null;
+    if (!scopes.length || scopes.some(({ path, recursive }) => !within(path, ROOT) ||
+      media.some(folder => within(path, folder) || (recursive && within(folder, path))))) return null;
     const folders = [...new Set(scopes.map(scope => scope.path))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     const collection = folders[0].slice(ROOT.length + 1).split("/")[0];
     const name = file.basename.replace(/^\d+\s+/, "");
@@ -3242,21 +4432,24 @@ function addTrackerItem(view, base) {
   const name = input("", { required: true });
   const fields = base.fields.map(([key, label, type = "text"]) => [key, label, type,
     type === "textarea" ? textarea("", { rows: 3 }) : input(key === "created" ? view.today : "",
-      { type: ["list", "topic-links"].includes(type) ? "text" : type,
+      { type: ["list", "topic-links", "fire-list"].includes(type) ? "text" : type,
         required: isPurchase && key === "created" })]);
   let folder = base.folders[0];
   const destination = base.folders.length > 1 ? field("Folder", select(base.folders, folder, value => { folder = value; }, "Folder")) : null;
   const body = textarea("", { rows: 4 });
   view.modalForm("Add item · " + base.name, stack(field("Title", name), destination,
-    fields.map(([, label, type, control]) => field(label, control, {
-      "topic-links": "Separate topics with commas."
-    }[type])), field("Notes", body)), "Save item", async () => {
+    h("div", "cr-form-grid", fields.map(([, label, type, control]) => field(label, control, {
+      "topic-links": "Separate topics with commas.",
+      "fire-list": "Separate entries with commas. Use a level, evoed, or no."
+    }[type]))), field("Notes", body)), "Save item", async () => {
     const heading = name.value.trim().replace(/\.md$/i, "");
     if (!heading || heading.startsWith(".") || /[\\/:*?"<>|#^\[\]\x00-\x1f]/.test(heading)) throw Error("Enter a valid note title.");
     const props = {};
     for (const [key, , type, control] of fields) {
       const value = control.value.trim();
       if (type === "topic-links") props[key] = trackerTopicLinks(value);
+      else if (type === "fire-list") props[key] = value.split(",").map(item => item.trim()).filter(Boolean)
+        .map(item => item.replace(/^(?:evoed|no)$/i, token => token.toLowerCase()));
       else if (value) props[key] = type === "list" ? value.split(",").map(item => item.trim()).filter(Boolean) : value;
       else if (isPurchase && key === "price") props.price = null;
     }
@@ -3289,7 +4482,7 @@ async function trackerPage() {
   }
   if (!page.isConnected) return;
   if (!bases.length) {
-    replace(content, empty("No Bases were found for Tracker folders."));
+    replace(content, empty("No non-Siraj Bases were found for Tracker folders."));
     return;
   }
   const state = this.filters.tracker ??= {};
@@ -3417,11 +4610,12 @@ function homeCalendar() {
   };
 
   const showDay = (date, events) => {
-    const list = events.map(event => h("div", "cr-line",
+    const list = events.map(event => h("div", "cr-line cr-form-panel",
       h("div", "cr-line-main",
         button(event.record.title, () => showItem(event, () => showDay(date, events)), { kind: "text" }),
         row(chip(event.label, event.tone), muted(event.record.path)))));
-    this.modalForm(displayDate(date, dateFormat), stack(list.length ? list : empty("No dated notes for this day.")), "Done", () => {});
+    this.modalForm(displayDate(date, dateFormat), stack(list.length ? list : empty("No dated notes for this day.")),
+      "Done", () => {}, { glyph: "calendar-days" });
   };
 
   const dayNodes = days.map(date => {
@@ -3482,7 +4676,7 @@ const { inboxDay } = require("./live-pages");
 const { setTaskCompleted } = require("./task-completion");
 const { projectNames } = require("./project-index");
 const { sourceFolder } = require("./manual");
-const { h, button, row, chip, muted, menu, icon, section, empty } = require("./ui");
+const { h, button, row, chip, muted, iconButton, iconMenu, icon, section, empty } = require("./ui");
 
 const LIMIT = 8;
 const urgencyOf = ({ props }) => {
@@ -3516,7 +4710,7 @@ function nextSteps(inbox, tasks, arrived, now) {
     const timing = overdue ? "Overdue " + displayDate(due) : dueToday ? "Due today" : due ? "Due " + displayDate(due)
       : updated ? "Updated " + displayDate(updated) : parseDay(created) ? "Created " + displayDate(created) : "No due date";
     const context = [project && "Project " + project, person && "Requested by " + person, status, duration && duration + " min"].filter(Boolean);
-    const complete = button("Mark complete", async () => {
+    const complete = iconButton("check", "Mark complete", async () => {
       complete.disabled = true;
       try {
         await setTaskCompleted(app, file, true, now);
@@ -3525,13 +4719,15 @@ function nextSteps(inbox, tasks, arrived, now) {
         complete.disabled = false;
         this.notify(error.message);
       }
-    }, { icon: "check" });
+    });
     complete.setAttribute("aria-label", "Mark " + name + " complete");
     suggestions.push({
-      id: "task:" + file.path, name, glyph: source?.icon ?? "check", tone: source?.tone ?? (overdue ? "berry" : "green"), label: source ? "Edit task" : "Open task",
+      id: "task:" + file.path, name, glyph: source?.icon ?? "check", tone: source?.tone ?? (overdue ? "berry" : "green"),
+      label: source ? "Edit task" : "Open note", actionIcon: source ? "square-pen" : "file-text",
       meta: row(chip(folder.split("/").at(-1), "teal"), chip(timing, overdue ? "berry" : dueToday ? "ochre" : "neutral"),
         urgency !== null && chip("Urgency " + urgency, "ochre"), context.length ? muted(context.join(" · ")) : null),
       score: overdue ? 110 : dueToday ? 105 : due ? 75 : 40, action: () => void editTask(this, file),
+      notePath: source ? file.path : null,
       kind: "task", complete, overdue, dueToday
     });
   }
@@ -3542,18 +4738,20 @@ function nextSteps(inbox, tasks, arrived, now) {
     const facts = [inbox.length + (inbox.length === 1 ? " note waiting" : " notes waiting"),
       oldest && "Oldest added " + displayDate(oldest), oldCount && oldCount + " older than two weeks"].filter(Boolean);
     suggestions.push({
-      id: "inbox", name: "Review inbox", glyph: "inbox", tone: "ochre", label: "Open inbox",
+      id: "inbox", name: "Review inbox", glyph: "inbox", tone: "ochre", label: "Open inbox", actionIcon: "inbox",
       meta: muted(facts.join(" · ")), score: oldCount ? 96 : 86, action: () => this.go("Inbox"), kind: "inbox"
     });
   }
   for (const letter of arrived) suggestions.push({
     id: "letter:" + letter.id, name: "A letter from past you has arrived", glyph: "mail-open", tone: "ochre",
-    label: "Read it", meta: muted("Written " + relative(letter.written, now)), score: 85, action: () => this.go("Future me")
+    label: "Read letter", actionIcon: "mail-open", notePath: letter.path,
+    meta: muted("Written " + relative(letter.written, now)), score: 85, action: () => this.go("Future me")
   });
   if (this.moduleEnabled("decisionLog")) {
     for (const decision of this.data.decisions.filter(item => !item.outcome && item.when <= now)) suggestions.push({
       id: "decision:" + decision.id, name: "How did “" + decision.title + "” go?", glyph: "flag", tone: "blue",
-      label: "Look back", meta: muted("Review scheduled for " + displayDate(decision.when)), score: 78,
+      label: "Look back", actionIcon: "history", notePath: decision.path,
+      meta: muted("Review scheduled for " + displayDate(decision.when)), score: 78,
       action: () => this.go("Future me", { decision })
     });
   }
@@ -3568,10 +4766,10 @@ function nextSteps(inbox, tasks, arrived, now) {
   return section("Next steps", "flag", "berry", queue.length ? queue.slice(0, LIMIT).map(item =>
     h("div", "cr-line cr-next-line", h("span", "cr-action-icon cr-tone-" + item.tone, icon(item.glyph)),
       h("div", "cr-line-main", item.kind === "task" ? button(item.name, item.action, { kind: "text" }) : h("strong", {}, item.name), item.meta),
-      item.complete, button(item.label, item.action, { kind: "primary" }),
-      menu("Snooze", [["Tomorrow", () => this.hideSuggestion(item.id, 1)], ["In 3 days", () => this.hideSuggestion(item.id, 3)],
-        ["Next week", () => this.hideSuggestion(item.id, 7)]]),
-      button("Not today", () => this.hideSuggestion(item.id, 1), { kind: "plain" }))) :
+      h("div", "cr-next-actions", item.complete, iconButton(item.actionIcon, item.label, item.action, "primary"),
+        iconMenu("clock", "Snooze", [["Tomorrow", () => this.hideSuggestion(item.id, 1)],
+          ["In 3 days", () => this.hideSuggestion(item.id, 3)], ["Next week", () => this.hideSuggestion(item.id, 7)]]),
+        item.notePath && iconButton("file-text", "Open note", () => this.openNote(item.notePath))))) :
     empty("No actions are waiting."), { subtitle, toggle: true });
 }
 
@@ -3859,18 +5057,7 @@ function countWords(markdown) {
   return text.match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu)?.length ?? 0;
 }
 
-function loggedValue(activity, date, kind) {
-  const samples = activity.filter(item => item.date === date && item.kind === kind && Number.isFinite(item.value) && item.value >= 0);
-  return samples.length ? samples.reduce((sum, item) => sum + item.value, 0) : null;
-}
-
-function dailyValue(daily, keys) {
-  for (const key of keys) {
-    const explicit = values(daily?.props[key])[0];
-    if (explicit && /^\d+$/.test(explicit) && Number.isSafeInteger(Number(explicit))) return Number(explicit);
-  }
-  return null;
-}
+const { todayHabits, refreshAtMidnight } = require("./habits");
 
 function rhythmMetric(label, value, goal, tone, glyph, status = "Unlogged") {
   const summary = value === null ? status : String(value) + (goal === null ? "" : " / " + goal);
@@ -3882,12 +5069,11 @@ function rhythmMetric(label, value, goal, tone, glyph, status = "Unlogged") {
 }
 
 function homeRhythm(tasks, today) {
-  const { goals, activity, journalFolder } = this.data;
+  refreshAtMidnight(this);
+  const { goals, journalFolder } = this.data;
   const records = this.index.all();
   const daily = records.find(record => record.path === journalFolder + "/" + today + ".md") ??
     records.find(record => withinFolder(record.path, journalFolder) && record.file.basename === today);
-  const reading = dailyValue(daily, ["reading-minutes", "minutes-read", "readingMinutes"]) ?? loggedValue(activity, today, "minutes");
-  const pomodoros = dailyValue(daily, ["pomodoros", "pomodoro"]) ?? loggedValue(activity, today, "pomodoro");
   const finished = tasks.filter(task => {
     const explicit = ["completed", "done"].flatMap(key => values(task.props[key]))
       .map(value => value.slice(0, 10)).find(parseDay);
@@ -3895,38 +5081,31 @@ function homeRhythm(tasks, today) {
   }).length;
   const words = h("div", { class: "whizos-rhythm-words", "aria-live": "polite" });
   if (this.moduleEnabled("write")) {
-    const manual = loggedValue(activity, today, "words");
-    if (manual > 0) {
-      replace(words, rhythmMetric("Words logged", manual, goals.words, "ochre", "pen-line"));
-    } else {
-      const projects = projectIndex(this.plugin.plugin);
-      const authored = records.filter(record =>
-        (withinFolder(record.path, "200 Brain/240 Originals") || projectNoteKind(projects, record.path) === "note") &&
-        (recordDate(record, "created") || record.created) === today);
-      const notes = [...new Set([daily, ...authored].filter(Boolean))];
-      replace(words, rhythmMetric("Words in new notes", null, goals.words, "ochre", "pen-line", "Counting…"));
-      void Promise.allSettled(notes.map(note => this.app.vault.cachedRead(note.file))).then(results => {
-        if (!words.isConnected) return;
-        if (results.some(result => result.status === "rejected" || typeof result.value !== "string")) {
-          replace(words, rhythmMetric("Words in new notes", null, goals.words, "ochre", "pen-line", "Read failed"));
-          return;
-        }
-        const total = results.reduce((sum, result) => sum + countWords(result.value), 0);
-        const metric = rhythmMetric("Words in new notes", total, goals.words, "ochre", "pen-line");
-        metric.title = "Words in today’s Daily Note and today’s new Originals and project notes";
-        replace(words, metric);
-      });
-    }
+    const projects = projectIndex(this.plugin.plugin);
+    const authored = records.filter(record =>
+      (withinFolder(record.path, "200 Brain/240 Originals") || projectNoteKind(projects, record.path) === "note") &&
+      (recordDate(record, "created") || record.created) === today);
+    const notes = [...new Set([daily, ...authored].filter(Boolean))];
+    replace(words, rhythmMetric("Words in new notes", null, goals.words, "ochre", "pen-line", "Counting…"));
+    void Promise.allSettled(notes.map(note => this.app.vault.cachedRead(note.file))).then(results => {
+      if (!words.isConnected) return;
+      if (results.some(result => result.status === "rejected" || typeof result.value !== "string")) {
+        replace(words, rhythmMetric("Words in new notes", null, goals.words, "ochre", "pen-line", "Read failed"));
+        return;
+      }
+      const total = results.reduce((sum, result) => sum + countWords(result.value), 0);
+      const metric = rhythmMetric("Words in new notes", total, goals.words, "ochre", "pen-line");
+      metric.title = "Words in today’s Daily Note and today’s new Originals and project notes";
+      replace(words, metric);
+    });
   }
   return h("div", "cr-rhythm",
     row(h("strong", {}, "Today’s rhythm"), h("span", "cr-spacer"),
-      this.moduleEnabled("dayClose") && button("Log activity", () => this.dayClose(), { kind: "text" }),
-      button("Goals and stats", () => this.openSystemSettings("goals"), { kind: "text" })),
+      button("Goals", () => this.openSystemSettings("goals"), { kind: "text" })),
     h("div", "whizos-rhythm-metrics",
       this.moduleEnabled("write") && words,
-      rhythmMetric("Minutes read", reading, goals.minutes, "berry", "book-open"),
-      this.moduleEnabled("tasks") && rhythmMetric("Tasks completed", finished, goals.tasks, "green", "check"),
-      rhythmMetric("Pomodoros", pomodoros, null, "blue", "timer")));
+      (this.moduleEnabled("tasks") || this.moduleEnabled("whizlab")) && rhythmMetric("Tasks completed", finished, goals.tasks, "green", "check")),
+    this.moduleEnabled("habits") && todayHabits(this, today));
 }
 
 module.exports = { homeRhythm };
@@ -3958,7 +5137,29 @@ const collections = {
   "200 Brain/260": ["Decision log", "flag", "blue"],
   "200 Brain/270": ["Weekly review", "calendar-check", "green"],
   "300 Tracker/301 Highlights": ["Highlight", "notebook", "blue"],
-  "300 Tracker/302 Purchases": ["Purchase", "shopping-bag", "ochre"]
+  "300 Tracker/302 Purchases": ["Purchase", "shopping-bag", "ochre"],
+  "300 Tracker/303 Pokemon": ["Pokémon", "gamepad-2", "berry"],
+  "300 Tracker/304 Books": ["Book", "book-open", "ochre"],
+  "300 Tracker/305 Movies": ["Movie", "film", "berry"],
+  "300 Tracker/306 TV Shows": ["TV show", "tv", "blue"],
+  "300 Tracker/307 Podcasts": ["Podcast", "headphones", "teal"],
+  "300 Tracker/308 Youtube": ["Video", "play", "berry"],
+  "300 Tracker/309 Habits": ["Habit", "circle-check", "teal"],
+  "300 Tracker/309 Articles": ["Article", "newspaper", "green"],
+  "300 Tracker/310 Tweets": ["Post", "message-circle", "blue"],
+  "300 Tracker/301": ["Inventory", "package", "ochre"],
+  "300 Tracker/302": ["Subscription", "repeat", "teal"],
+  "300 Tracker/303": ["Purchase", "shopping-bag", "ochre"],
+  "300 Tracker/304": ["Record", "notebook", "blue"],
+  "300 Tracker/305": ["Software", "app-window", "teal"],
+  "300 Tracker/306": ["Pokémon", "gamepad-2", "berry"],
+  "300 Tracker/307": ["Book", "book-open", "ochre"],
+  "300 Tracker/308": ["Movie", "film", "berry"],
+  "300 Tracker/309": ["TV show", "tv", "blue"],
+  "300 Tracker/310": ["Podcast", "headphones", "teal"],
+  "300 Tracker/311": ["Video", "play", "berry"],
+  "300 Tracker/312": ["Article", "newspaper", "green"],
+  "300 Tracker/313": ["Post", "message-circle", "blue"]
 };
 
 function itemType({ path, folder }, sources) {
@@ -4264,14 +5465,20 @@ const { isLetter } = require("./future-notes");
 const { distance } = require("./model");
 const { helperExclusion } = require("./manual");
 
+function gardenSource(view) {
+  const folders = view.data.gardenFolders;
+  return path => folders.some(folder => folder === "/" || path.startsWith(folder + "/"));
+}
+
 function revisitCandidates(view, now = view.today) {
+  const included = gardenSource(view);
   const isHelper = helperExclusion(view.plugin.plugin);
   const { gardenDays, seen, inboxPath } = view.data;
-  return view.index.all().filter(record => !isHelper(record.path) && !isLetter(record.path) && record.path !== inboxPath &&
+  return view.index.all().filter(record => included(record.path) && !isHelper(record.path) && !isLetter(record.path) && record.path !== inboxPath &&
     distance(record.modified, now) >= gardenDays && (!seen[record.path] || seen[record.path] <= now));
 }
 
-module.exports = { revisitCandidates };
+module.exports = { revisitCandidates, gardenSource };
 
 },
 "./manual": function(module, exports, require) {
@@ -4398,7 +5605,7 @@ function folderSetting(plugin, parent, kind) {
       }
       for (const view of plugin.demoSession?.views ?? []) {
         if (["Manual", "Maintenance", "System", "Inbox", "Home", "Search", "Garden", "Projects", "Write"].includes(view.route) ||
-            (kind === "projects" && view.route === "Timeline")) view.refresh();
+            (kind === "projects" && ["WhizLab", "Timeline"].includes(view.route))) view.refresh();
       }
     } catch (error) {
       sync();
@@ -4410,12 +5617,12 @@ function folderSetting(plugin, parent, kind) {
   return sync;
 }
 
-module.exports = { MANUAL_TITLE, DEFAULT_PROJECTS_FOLDER, ensureVaultFolder, manualFolder, sourceFolder, helperFolder, withinFolder, markdownFilesIn, folderSetting, templateExclusion, helperExclusion };
+module.exports = { vaultFolders, MANUAL_TITLE, DEFAULT_PROJECTS_FOLDER, ensureVaultFolder, manualFolder, sourceFolder, helperFolder, withinFolder, markdownFilesIn, folderSetting, templateExclusion, helperExclusion };
 
 },
 "./project-storage": function(module, exports, require) {
 const { Notice, stringifyYaml } = require("obsidian");
-const { button, field, input, stack } = require("./ui");
+const { h, button, field, input, stack } = require("./ui");
 const { DEFAULT_PROJECTS_FOLDER, ensureVaultFolder, sourceFolder, helperFolder, withinFolder } = require("./manual");
 const { projectIndex, writeProjectStatus, isProjectArchived } = require("./project-index");
 const { isoDate } = require("./model");
@@ -4777,13 +5984,14 @@ function newProject(view, onCreate) {
   const id = input("", { inputmode: "numeric", maxlength: 4 });
   const summary = input("");
   view.modalForm("New project", stack(field("Project name", name),
-    field("Project ID", id, "Optional · YYNN"), field("Project summary", summary, "Optional · saved in the project note")), "Create project", async () => {
+    h("div", "cr-form-grid", field("Project ID", id, "Optional · YYNN"),
+      field("Project summary", summary, "Optional · saved in the project note"))), "Create project", async () => {
     const project = await createProject(view.plugin.plugin, {
       name: name.value.trim(), id: id.value.trim(), summary: summary.value.trim(), date: isoDate()
     });
     view.closeModal(false);
     onCreate(project);
-  });
+  }, { glyph: "folder-plus" });
 }
 
 function projectFilesButton(plugin, vaultFolderPath, archived = false) {
@@ -4820,7 +6028,7 @@ module.exports = { changeProjectArchiveStatus, updateProjectDetails, createProje
 const { projectIndex, projectCategories, projectReference } = require("./project-index");
 const { changeProjectArchiveStatus, newProject, projectFilesButton } = require("./project-storage");
 const { projectMarkdown, summaryExcerpt } = require("./project-markdown");
-const { h, put, replace, button, row, stack, title, input, select, textarea, section, empty, field, muted } = require("./ui");
+const { h, put, replace, button, row, stack, title, input, textarea, section, empty, field, muted } = require("./ui");
 const { displayDate, isoDate } = require("./model");
 const { helperExclusion, markdownFilesIn, sourceFolder } = require("./manual");
 const { openFile, saveLiveNote } = require("./live-pages");
@@ -4849,9 +6057,9 @@ function projectNotes(plugin, project, root) {
 function projectsPage() {
   const plugin = this.plugin.plugin;
   const { app } = plugin;
-  const state = this.filters.liveProjects ??= { query: "", archived: false, details: new Map() };
+  const state = this.filters.liveProjects ??= { query: "", details: new Map() };
   const { root, projects: indexedProjects } = projectIndex(plugin);
-  const projects = indexedProjects.filter(project => project.archived === state.archived);
+  const projects = indexedProjects.filter(project => !project.archived);
   const rootAvailable = Boolean(root && app.vault.getFolderByPath(root));
   if (state.root !== root) {
     state.root = root;
@@ -4876,7 +6084,7 @@ function projectsPage() {
       return links.length ? [h("section", { class: "whizos-project-group", "aria-label": label },
         h("h3", "cr-muted", label), links)] : [];
     });
-    const emptyMessage = projects.length ? "No matching projects." : indexedProjects.length ? (state.archived ? "No archived projects." : "No active projects.")
+    const emptyMessage = projects.length ? "No matching projects." : indexedProjects.length ? "No active projects."
       : rootAvailable ? "No project folders in " + root + "." : "Choose a Projects folder in System settings.";
     replace(list, groups.length ? groups : empty(emptyMessage));
   };
@@ -4885,11 +6093,7 @@ function projectsPage() {
     paintList();
   });
   paintList();
-  const scope = select([["active", "Active"], ["archived", "Archived"]], state.archived ? "archived" : "active", value => {
-    state.archived = value === "archived";
-    this.go("Projects");
-  }, "Project status");
-  const index = section("Project folders", "folders", "teal", stack(row(scope, projects.length > 0 && search), list), {
+  const index = section("Project folders", "folders", "teal", stack(projects.length > 0 && search, list), {
     subtitle: String(projects.length),
     action: !rootAvailable &&
       button("Module folders", () => this.openSystemSettings("manual"), { kind: "text" })
@@ -4991,23 +6195,19 @@ function projectsPage() {
     detail = stack(row(heading, h("div", "cr-spacer"), project.home &&
       button("Open project home", () => openFile(app, project.home), { icon: "external-link" }),
       project.home && projectFilesButton(plugin, project.path, project.archived),
-      project.managed && button(project.archived ? "Restore project" : "Archive project", () => {
-        const verb = project.archived ? "Restore" : "Archive";
-        this.modalForm(verb + " " + project.name, [], verb + " project", async () => {
-          await changeProjectArchiveStatus(plugin, project, project.archived ? "On Progress" : "Archived");
+      project.managed && button("Archive project", () => {
+        this.modalForm("Archive " + project.name, [], "Archive project", async () => {
+          await changeProjectArchiveStatus(plugin, project, "Archived");
           this.refresh();
-        }, project.archived ? "Return this project to the active list." : "Move this project to the archived list.");
-      }, { icon: project.archived ? "rotate-ccw" : "archive" }), !project.archived && add),
+        }, { glyph: "archive", description: "The project stays in Portfolio. Files move only when archive folders are configured." });
+      }, { icon: "archive" }), add),
       summary,
-      !project.archived && composer, feedback, section("Project notes", "file-text", "blue", stack(notes.length > 0 && noteSearch, results),
+      composer, feedback, section("Project notes", "file-text", "blue", stack(notes.length > 0 && noteSearch, results),
         { subtitle: countNotes(notes.length) }));
   }
   put(this.page, title("Projects", null,
     button("Project settings", () => this.openSystemSettings("projects"), { icon: "sliders-horizontal" }),
-    button("New project", () => newProject(this, ({ folder }) => {
-      state.archived = false;
-      this.go("Projects", { folder });
-    }), { icon: "plus", kind: "primary" })),
+    button("New project", () => newProject(this, ({ folder }) => this.go("Projects", { folder })), { icon: "plus", kind: "primary" })),
     h("div", "cr-grid whizos-project-layout", index, detail));
 }
 
@@ -5019,7 +6219,7 @@ const { TFolder } = require("obsidian");
 const { sourceFolder, withinFolder } = require("./manual");
 
 const normalize = value => String(value ?? "").trim().toLocaleLowerCase();
-const projectCategories = { work: "Work", personal: "Personal", unassigned: "Unassigned" };
+const projectCategories = { n3na3: "N3na3 · Paid work", ghar: "Ghar · Side projects", unassigned: "Unassigned" };
 
 const projectStatuses = ["Not Started", "On Progress", "Archived"];
 
@@ -5178,12 +6378,14 @@ class DemoNoteModal extends Modal {
 
   async onOpen() {
     this.setTitle(this.file.basename);
+    styleNativeForm(this, this.session.plugin, "file-text");
     const original = await this.session.app.vault.cachedRead(this.file);
     if (!this.contentEl.isConnected) return;
-    this.contentEl.createEl("p", { text: "Demo note" });
-    const input = this.contentEl.createEl("textarea", {
+    const field = this.contentEl.createEl("label", { cls: "whizos-capture-field" });
+    field.createSpan({ text: "Demo note Markdown" });
+    const input = field.createEl("textarea", {
       cls: "whizos-demo-note-editor",
-      attr: { "aria-label": "Demo note Markdown", rows: "16" }
+      attr: { rows: "16" }
     });
     input.value = original;
     input.focus();
@@ -5191,9 +6393,13 @@ class DemoNoteModal extends Modal {
       const offset = original.split(/(?<=\n)/).slice(0, this.line).join("").length;
       input.setSelectionRange(offset, offset);
     }
-    const save = this.contentEl.createEl("button", { cls: "mod-cta", text: "Save demo note" });
+    const errorMessage = this.contentEl.createDiv({ cls: "cr-form-error", attr: { role: "alert" } });
+    const actions = this.contentEl.createDiv("cr-form-actions");
+    button(actions, "Cancel", () => this.close());
+    const save = button(actions, "Save demo note", null, "cr-primary");
     save.addEventListener("click", async () => {
       save.disabled = true;
+      errorMessage.textContent = "";
       try {
         await this.session.app.vault.process(this.file, (source) => {
           if (source !== original) throw new Error("This demo note changed. Reopen it to edit.");
@@ -5202,7 +6408,7 @@ class DemoNoteModal extends Modal {
         this.close();
       } catch (error) {
         save.disabled = false;
-        new Notice(error.message);
+        errorMessage.textContent = error.message;
       }
     });
   }
@@ -5369,8 +6575,8 @@ class DemoSession {
   }
 
   saveLiveGarden() {
-    const { gardenDays, maturity, recall, seen } = this.getLiveNotes().data;
-    return this.plugin.updatePreferences({ liveGarden: structuredClone({ gardenDays, maturity, recall, seen }) });
+    const { gardenFolders, gardenDays, maturity, recall, seen } = this.getLiveNotes().data;
+    return this.plugin.updatePreferences({ liveGarden: structuredClone({ gardenFolders, gardenDays, maturity, recall, seen }) });
   }
 
   saveLiveReview() {
@@ -5469,7 +6675,11 @@ class ChartroomDemoView extends ItemView {
   }
 }
 
-module.exports = { VaultActivity, ensureVaultFolder, manualFolder, sourceFolder, helperFolder, withinFolder, markdownFilesIn, ChartroomDemoView, DEMO_VIEW, taskSources, normalize, ...require("./module-settings") };
+module.exports = { VaultActivity, ensureVaultFolder, manualFolder, sourceFolder, helperFolder, withinFolder, markdownFilesIn, ChartroomDemoView, DEMO_VIEW, taskSources, normalize, ...require("./module-settings"),
+  habitFolder: require("./habits").habitFolder,
+  projectIndex: require("./project-index").projectIndex,
+  inspirationFolder: require("./work-inspiration").inspirationFolder,
+  inspirationCatalog: require("./work-inspiration").inspirationCatalog };
 
 },
 "./demo-assistant": function(module, exports, require) {
@@ -5513,15 +6723,17 @@ module.exports = { requestUrl };
 
 const { Component, MarkdownRenderer, Modal, Notice, Plugin, PluginSettingTab, Setting, setIcon, stringifyYaml } = require("obsidian");
 
-const { ChartroomDemoView, DEMO_VIEW, isOptionalModule, moduleEnabled, taskSources, withinFolder, markdownFilesIn, normalize } = chartroomDemo;
+const { ChartroomDemoView, DEMO_VIEW, isOptionalModule, moduleEnabled, inspirationFolder, inspirationCatalog, taskSources, withinFolder, markdownFilesIn, normalize, projectIndex } = chartroomDemo;
 
 const VIEW_TYPE = "whizos-dashboard-view";
 const VIEW_ICON = "layout-dashboard";
 const destinations = {
   inbox: { name: "Inbox", folder: "200 Brain/220 Capture" },
-  snap: { name: "Snap", folder: taskSources.snap.path }
+  snap: { name: "Snap", folder: "400 Ops/410 Snap" },
+  ghar: { name: "Ghar", folder: "400 Ops/420 Ghar", section: "Task" },
+  n3na3: { name: "N3na3", folder: "400 Ops/430 N3na3", section: "Request" }
 };
-const captureModule = destination => destination === "snap" ? "tasks" : "inbox";
+const captureModule = destination => ({ ghar: "whizlab", n3na3: "whizlab", snap: "tasks" })[destination] ?? "inbox";
 const SYSTEM_ROOT = "0 System";
 const sectionModules = { bases: "helpers", templates: "helpers", changelog: "changelog", backup: "backup" };
 const recordSections = {
@@ -5558,21 +6770,24 @@ function parseDue(phrase, today) {
 
 function parseCapture(raw, selected, today = new Date(), asTask = false, lockedDestination) {
   let [title, ...lines] = raw.trim().split(/\r?\n/);
-  const route = asTask ? null : /^(snap|inbox):\s*/i.exec(title);
+  const route = asTask ? null : /^(ghar|n3na3|snap|inbox):\s*/i.exec(title);
   if (asTask) title = title.replace(/^(?:[-*+]\s+)?\[ \]\s*/, "");
   const target = lockedDestination ?? (route ? route[1].toLowerCase() : selected);
   if (route) title = title.slice(route[0].length);
 
   const fields = {};
   {
+    // Match explicit requester syntax before treating a trailing link as a project.
     const qualifiers = [];
     if (target !== "inbox" || asTask) {
       qualifiers.push(["due", /\s+(?:(?:due\s+|@)(today|tomorrow|(?:next\s+)?[a-z]+|\d{4}-\d{2}-\d{2})|(today|tomorrow))$/i]);
       if (asTask) {
         qualifiers.push(["duration", /\s+~(\d+)([mh])$/i]);
         qualifiers.push(["priority", /\s+!(urgent|high|medium|normal|low|lowest)$/i]);
-      } else {
+      } else if (target === "ghar" || target === "snap") {
         qualifiers.push(["urgency", /\s+(?:urgency\s+|!)(\d+|urgent|high|normal|medium|low)$/i]);
+      } else {
+        qualifiers.push(["person", /\s+(?:from\s+|person:\s*)(\[\[[^\]\n]+\]\]|"[^"\[\]\n]+")$/i]);
       }
     }
     qualifiers.push(["project", /\s+(?:(?:for\s+|project:\s*)(\[\[[^\]\n]+\]\]|"[^"\[\]\n]+")|(\[\[[^\]\n]+\]\]))$/i]);
@@ -5584,7 +6799,7 @@ function parseCapture(raw, selected, today = new Date(), asTask = false, lockedD
       const suffix = pattern.exec(title);
       const value = (suffix[1] ?? suffix[2]).trim();
       if (Object.hasOwn(fields, key)) throw new Error("Enter only one " + key + ".");
-      if (key === "project" && !value.replace(/^\[\[|\]\]$|^"|"$/g, "").split("|")[0].trim()) {
+      if ((key === "project" || key === "person") && !value.replace(/^\[\[|\]\]$|^"|"$/g, "").split("|")[0].trim()) {
         throw new Error("Enter a " + key + " name.");
       }
       if (key === "due") fields.due = parseDue(value, today);
@@ -5610,9 +6825,17 @@ function parseCapture(raw, selected, today = new Date(), asTask = false, lockedD
 
 function captureNote(capture) {
   const { target, title, details, fields, created } = capture;
-  let properties = target === "inbox"
-    ? { author: [], created, source: null, status: ["inbox"], topic: null, ...fields }
-    : { created, status: [], updated: null, urgency: null, due: null, ...fields };
+  const section = destinations[target].section;
+  let properties;
+  if (target === "inbox") {
+    properties = { author: [], created, source: null, status: ["inbox"], topic: null, ...fields };
+  } else if (target === "snap") {
+    properties = { created, status: [], updated: null, urgency: null, due: null, ...fields };
+  } else if (target === "ghar") {
+    properties = { created, status: [], updated: null, urgency: null, due: null, project: [], ...fields };
+  } else {
+    properties = { created, status: [], updated: null, due: null, project: [], person: [], ...fields };
+  }
   if (capture.task && capture.folder !== destinations.inbox.folder) properties = { created };
   const taskMetadata = [
     fields.duration != null ? " [duration:: " + fields.duration + "m]" : "",
@@ -5621,7 +6844,8 @@ function captureNote(capture) {
   ].join("");
   const firstLine = capture.task ? "- [ ] " + title + taskMetadata : title;
   const body = [firstLine, details].filter(Boolean).join("\n\n");
-  return "---\n" + stringifyYaml(properties).trimEnd() + "\n---\n\n" + body + "\n";
+  return "---\n" + stringifyYaml(properties).trimEnd() + "\n---\n"
+    + (section ? "\n## " + section + "\n\n" + body + "\n\n## Summary\n" : "\n" + body + "\n");
 }
 
 function button(parent, label, handler, cls = "", icon, attr = {}) {
@@ -5635,6 +6859,114 @@ function button(parent, label, handler, cls = "", icon, attr = {}) {
   return element;
 }
 
+function captureProjectSuggestions(plugin, input, form, isRequester) {
+  const list = form.createDiv({
+    cls: "whizos-capture-projects",
+    attr: { id: "whizos-capture-projects", role: "listbox", "aria-label": "Projects" }
+  });
+  input.setAttribute("aria-autocomplete", "list");
+  input.setAttribute("aria-controls", list.id);
+  let projects;
+  let range;
+  let active;
+
+  const close = () => {
+    const wasOpen = !list.hidden;
+    list.hidden = true;
+    input.removeAttribute("aria-activedescendant");
+    return wasOpen;
+  };
+  const highlight = (option) => {
+    active?.setAttribute("aria-selected", "false");
+    active = option;
+    active.setAttribute("aria-selected", "true");
+    input.setAttribute("aria-activedescendant", active.id);
+  };
+  const insert = (path) => {
+    const { start, end } = range;
+    input.setRangeText("[[" + path + "]]", start, end, "end");
+    input.focus();
+    input.dispatchEvent(new input.ownerDocument.defaultView.Event("input", { bubbles: true }));
+  };
+  const refresh = () => {
+    close();
+    const caret = input.selectionStart;
+    if (input.readOnly || caret !== input.selectionEnd) return;
+    const before = input.value.slice(0, caret);
+    const match = /\[\[([^\[\]\r\n|#]*)$/.exec(before);
+    if (!match || isRequester(before.slice(0, match.index))) return;
+
+    projects ??= projectIndex(plugin).projects.filter(project => project.home).map(({ id, name, home }) => ({
+      id, name, path: home.path.slice(0, -3),
+      terms: [name, home.basename, id + " " + name].map(normalize)
+    }));
+    const query = normalize(match[1]);
+    const matches = projects.filter(project => project.terms.some(term => term.includes(query)));
+    if (!matches.length) return;
+
+    const suffix = input.value.slice(caret).match(/^(?:[^\[\]\r\n]*\]\]|\])/);
+    range = { start: match.index, end: caret + (suffix?.[0].length ?? 0) };
+    list.empty();
+    for (const [index, { id, name, path }] of matches.entries()) {
+      const option = list.createDiv({
+        cls: "whizos-capture-project",
+        attr: { id: list.id + "-" + index, role: "option", "aria-selected": "false" }
+      });
+      option.createSpan({ text: name });
+      if (id) option.createSpan({ cls: "cr-muted", text: id });
+      option.addEventListener("mousedown", event => event.preventDefault());
+      option.addEventListener("click", () => insert(path));
+    }
+    list.hidden = false;
+    list.scrollTop = 0;
+    highlight(list.firstElementChild);
+  };
+
+  close();
+  form.addEventListener("submit", close);
+  input.addEventListener("input", event => {
+    if (event.isComposing) close();
+    else refresh();
+  });
+  input.addEventListener("compositionend", refresh);
+  input.addEventListener("click", refresh);
+  input.addEventListener("blur", close);
+  input.addEventListener("keyup", event => {
+    if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key) && !event.isComposing) refresh();
+  });
+  input.addEventListener("keydown", event => {
+    if (list.hidden || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    switch (event.key) {
+      case "ArrowDown":
+        highlight(active.nextElementSibling ?? list.firstElementChild);
+        active.scrollIntoView({ block: "nearest" });
+        break;
+      case "ArrowUp":
+        highlight(active.previousElementSibling ?? list.lastElementChild);
+        active.scrollIntoView({ block: "nearest" });
+        break;
+      case "Enter":
+      case "Tab":
+        active.click();
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  });
+  return close;
+}
+
+function styleNativeForm(modal, plugin, glyph) {
+  modal.modalEl.classList.add("whizos-dashboard", "cr-form-popup", "whizos-native-form");
+  modal.contentEl.classList.add("whizos-native-form-content");
+  plugin.applyAppearance(modal.modalEl);
+  const mark = modal.titleEl.createSpan({ cls: "cr-form-mark", attr: { "aria-hidden": "true" } });
+  setIcon(mark, glyph);
+  modal.titleEl.prepend(mark);
+}
+
 class CaptureModal extends Modal {
   constructor(plugin, asTask, lockedDestination) {
     super(plugin.app);
@@ -5645,8 +6977,9 @@ class CaptureModal extends Modal {
 
   onOpen() {
     this.setTitle(this.lockedDestination ? "New " + destinations[this.lockedDestination].name + " task" : this.asTask ? "Capture a task" : "Quick capture");
-    const form = this.root = this.contentEl.createEl("form", { cls: "whizos-dashboard whizos-capture-form cr-stack" });
-    this.plugin.applyAppearance(form);
+    styleNativeForm(this, this.plugin, this.asTask || this.lockedDestination ? "list-checks" : "inbox");
+    this.root = this.modalEl;
+    const form = this.contentEl.createEl("form", { cls: "whizos-capture-form cr-stack" });
     const label = form.createEl("label", { cls: "whizos-capture-field" });
     label.createSpan({ text: "Destination" });
     const destination = label.createEl("select");
@@ -5659,10 +6992,16 @@ class CaptureModal extends Modal {
     const input = textLabel.createEl("textarea", {
       attr: { rows: "4", placeholder: "Title on the first line. Details below." }
     });
+    this.dismissProjectSuggestions = captureProjectSuggestions(this.plugin, input, form, prefix => {
+      if (this.asTask || /[\r\n]/.test(prefix) || !/\s(?:from\s+|person:\s*)$/i.test(prefix)) return false;
+      const route = /^\s*(ghar|n3na3|snap|inbox):/i.exec(prefix);
+      return (this.lockedDestination ?? (route ? route[1].toLowerCase() : destination.value)) === "n3na3";
+    });
     const help = form.createEl("p", { cls: "cr-muted whizos-capture-help" });
-    const preview = form.createEl("p", { cls: "whizos-capture-preview", attr: { "aria-live": "polite" } });
+    const preview = form.createEl("p", { cls: "whizos-capture-preview cr-form-panel", attr: { "aria-live": "polite" } });
     const error = form.createEl("p", { cls: "whizos-capture-error", attr: { role: "alert" } });
-    const actions = form.createDiv("whizos-capture-actions");
+    const actions = form.createDiv("cr-form-actions");
+    button(actions, "Cancel", () => this.close());
     const save = button(actions, "Save to Inbox", null, "cr-primary", undefined, { type: "submit" });
 
     let saving = false;
@@ -5684,11 +7023,13 @@ class CaptureModal extends Modal {
         }
         return;
       }
-      const route = /^\s*(snap|inbox):/i.exec(input.value);
+      const route = /^\s*(ghar|n3na3|snap|inbox):/i.exec(input.value);
       const target = this.lockedDestination ?? (route ? route[1].toLowerCase() : destination.value);
       const examples = {
-        inbox: "Start with Snap: to file a task directly.",
-        snap: "Example: Water the plants tomorrow urgency 2"
+        inbox: "Start with Snap:, Ghar:, or N3na3: to file a task directly.",
+        snap: "Example: Water the plants tomorrow urgency 2",
+        ghar: "Example: Call the plumber tomorrow urgency 2",
+        n3na3: 'Example: Fix checkout for "Fortune Formula" from "Jolene" due Friday'
       };
       help.textContent = examples[target];
       save.textContent = "Save to " + destinations[target].name;
@@ -5696,12 +7037,13 @@ class CaptureModal extends Modal {
       if (!input.value.trim()) return;
       try {
         const capture = parseCapture(input.value, destination.value, new Date(), false, this.lockedDestination);
-        const { due, urgency, project } = capture.fields;
+        const { due, urgency, project, person } = capture.fields;
         preview.textContent = [
           destinations[target].name + " · " + capture.title,
           urgency != null && "Urgency " + urgency,
           due && "Due " + due,
-          project && "Project " + project[0]
+          project && "Project " + project[0],
+          person && "Requester " + person[0]
         ].filter(Boolean).join(" · ");
         save.disabled = saving;
       } catch (problem) {
@@ -5743,10 +7085,18 @@ class CaptureModal extends Modal {
       }
     });
     update();
-    input.focus();
+    queueMicrotask(() => {
+      if (input.isConnected) input.focus();
+    });
+  }
+
+  onEscapeKey(event) {
+    if (this.dismissProjectSuggestions?.()) event.preventDefault();
+    else super.onEscapeKey(event);
   }
 
   onClose() {
+    this.dismissProjectSuggestions = null;
     this.plugin.captureModal = null;
     this.contentEl.empty();
   }
@@ -5767,6 +7117,13 @@ class DashboardSettings extends PluginSettingTab {
         const view = await this.plugin.openDashboard();
         this.app.setting?.close();
         view.chartroom?.openSystemSettings("overview");
+      }));
+    new Setting(this.containerEl).setName("Garden folders")
+      .setDesc("Choose which folders supply notes to Garden and Home.")
+      .addButton(control => control.setButtonText("Garden settings").onClick(async () => {
+        const view = await this.plugin.openDashboard();
+        this.app.setting?.close();
+        view.chartroom?.openSystemSettings("garden");
       }));
   }
 }
@@ -5819,8 +7176,8 @@ function buildSystemEntryForm(parent, plugin, kind, folder, onSave) {
   const title = field("Title", "input", { required: "" });
   let titlePrefix = "";
   const date = field("Date", "input", { type: "date", required: "" });
-  const module = change ? null : field("Module", "input", { placeholder: "e.g. Lirat Module" });
-  const storage = change ? null : field("Storage", "input", { placeholder: "e.g. External drive" });
+  const module = change ? null : field("Module", "input", { placeholder: "e.g. Project notes" });
+  const storage = change ? null : field("Storage", "input", { placeholder: "e.g. Proton Drive, SSD Drive" });
   const details = field("Details", "textarea", { rows: "5" });
   const preview = form.createEl("p", { cls: "whizos-capture-preview", attr: { "aria-live": "polite" } });
   const error = form.createEl("p", { cls: "whizos-capture-error", attr: { role: "alert" } });
@@ -6334,11 +7691,23 @@ module.exports = class DashboardPlugin extends Plugin {
     this.pendingDashboardRefreshes = new Map();
     this.addSettingTab(new DashboardSettings(this));
     this.vaultActivity = new chartroomDemo.VaultActivity(this);
+    this.addModuleCommand("whizlab", "whizlab", "Open WhizLab", async () => {
+      (await this.openDashboard()).chartroom?.go("WhizLab");
+    });
+    this.addModuleCommand("whizlab", "inspiration", "Open Inspiration", async () => {
+      (await this.openDashboard()).chartroom?.go("WhizLab", { workPage: "inspiration" });
+    });
     this.addModuleCommand("timeline", "timeline", "Open Timeline", async () => {
       (await this.openDashboard()).chartroom?.go("Timeline");
     });
+    this.addModuleCommand("habits", "habits", "Open Habits", async () => {
+      (await this.openDashboard()).chartroom?.go("Habits");
+    });
     this.addModuleCommand("tracker", "tracker", "Open Tracker", async () => {
       (await this.openDashboard()).chartroom?.go("Tracker");
+    });
+    this.addModuleCommand("siraj", "siraj", "Open Siraj", async () => {
+      (await this.openDashboard()).chartroom?.go("Siraj");
     });
     this.addModuleCommand("journal", "journal", "Open Journal", async () => {
       (await this.openDashboard()).chartroom?.go("Journal");
@@ -6394,7 +7763,7 @@ module.exports = class DashboardPlugin extends Plugin {
           for (const view of this.demoSession?.views ?? []) {
             if (view.route === "System" && view.systemView?.systemTab === "settings") {
               this.scheduleDashboardRefresh(view, view.systemView);
-            } else if (view.route === "Projects") {
+            } else if (view.route === "Projects" || (view.route === "WhizLab" && view.context.workPage === "portfolio")) {
               this.scheduleDashboardRefresh(view);
             }
           }
@@ -6411,6 +7780,9 @@ module.exports = class DashboardPlugin extends Plugin {
     const folder = Array.isArray(file.children);
     const note = file.extension === "md" || oldPath?.endsWith(".md");
     const base = file.extension === "base" || oldPath?.endsWith(".base");
+    const paths = oldPath ? [oldPath, file.path] : [file.path];
+    const inspiration = paths.some(path => path === inspirationCatalog || path === inspirationFolder ||
+      withinFolder(path, inspirationFolder) || (folder && withinFolder(inspirationFolder, path)));
     const modify = event === "modify";
     if (modify) session.refreshFutureNotes(file);
     const indexed = !modify && session.refreshLiveNotes(event, file, oldPath);
@@ -6427,10 +7799,16 @@ module.exports = class DashboardPlugin extends Plugin {
         if (system && (notesChanged || (base && (route !== "Manual" || system.systemTab === "bases")))) {
           this.scheduleDashboardRefresh(view, system);
         }
+      } else if (route === "Habits") {
+        const root = chartroomDemo.habitFolder;
+        if (paths.some(path => path === root || path.startsWith(root + "/") || (folder && root.startsWith(path + "/"))))
+          this.scheduleDashboardRefresh(view);
+      } else if (route === "WhizLab" && view.context.workPage === "inspiration") {
+        if (inspiration && !view.page?.querySelector(".whizos-inspiration-preview[open]")) this.scheduleDashboardRefresh(view);
       } else if ((indexed && route !== "Tracker" && view.usesLiveNotes()) ||
           (base && route === "Tracker") ||
           (route === "Tasks" && (taskChange || (notesChanged && withinFolder(file.path, chartroomDemo.sourceFolder(this, "projects"))))) ||
-          (notesChanged && ["Home", "Inbox", "Review", "Projects", "Write"].includes(route)) ||
+          (notesChanged && ["Home", "Inbox", "WhizLab", "Review", "Projects", "Write"].includes(route)) ||
           (modify && note && ((route === "Home" && view.data.panels.rhythm) ||
             (route === "Journal" && withinFolder(file.path, view.data.journalFolder))))) {
         this.scheduleDashboardRefresh(view);
@@ -6695,9 +8073,16 @@ module.exports = class DashboardPlugin extends Plugin {
     const { name, folder: defaultFolder } = destinations[capture.target];
     const folder = capture.folder ?? defaultFolder;
     if (folder === defaultFolder) await chartroomDemo.ensureVaultFolder(vault, folder);
-    else if (!vault.getFolderByPath(folder)) throw Error((capture.task ? "Tasks" : name) + " folder is missing: " + folder);
+    const destination = vault.getFolderByPath(folder);
+    if (!destination) throw new Error((capture.task ? "Tasks" : name) + " folder is missing: " + folder);
 
-    const prefix = capture.target === "inbox" ? capture.created.replace(/-/g, "") + " " : "";
+    let prefix = "";
+    if (capture.target === "inbox") prefix = capture.created.replace(/-/g, "") + " ";
+    if (capture.target === "n3na3") {
+      const ids = destination.children.map((file) => /^(\d+)\s+-\s+.*\.md$/i.exec(file.name)?.[1] ?? "0");
+      const next = Math.max(0, ...ids.map(Number)) + 1;
+      prefix = String(next).padStart(4, "0") + " - ";
+    }
     const base = folder + "/" + prefix + capture.filename;
     const content = captureNote(capture);
     const { adapter } = vault;
